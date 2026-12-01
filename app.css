@@ -1623,7 +1623,7 @@ html.pl-mini .desk-main { padding-bottom: calc(76px + env(safe-area-inset-bottom
 /* ── 아랍어 화면 (2.7) ── 오른쪽→왼쪽 · 아랍어 크게 · 한국어 작게 */
 html.ui-ar { --serif: 'Amiri', 'MaruBuri', 'AppleMyungjo', serif; }
 html.ui-ar body { font-family: 'Amiri', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif; }
-html.ui-ar svg.dir { transform: scaleX(-1); }
+html[dir="rtl"] svg.dir { transform: scaleX(-1); }
 html.ui-ar .verses .lines { font-family: 'Amiri', serif; font-size: calc(var(--fs) * 1.18); line-height: 2.05; }
 html.ui-ar .verses .ln { word-spacing: .06em; }
 html.ui-ar .vn { font-family: 'Amiri', serif; }
@@ -1644,3 +1644,31 @@ html.ui-ar .pg-line .vn, html.ui-ar .ob .pg-line .vn { text-align: center; font-
 .gate-lang { display: flex; justify-content: center; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
 .gate-lang button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.55); background: rgba(0,0,0,.18); color: #fff; cursor: pointer; font-family: 'Amiri', inherit; }
 .gate-lang button[aria-pressed="true"] { background: #fff; color: #1E3932; border-color: #fff; font-weight: 700; }
+
+/* ── 2.7.1 두 언어 함께 (아랍어 + 한국어) ── 먼저 보일 말 크게 + 함께 보일 말 작게 */
+.bi { unicode-bidi: isolate; }
+.bi .bi2 { font-size: .8em; font-weight: 500; opacity: .66; unicode-bidi: isolate; }
+html[dir="ltr"] .bi .bi2 { margin-left: .42em; } html[dir="rtl"] .bi .bi2 { margin-right: .42em; }
+.bi.long .bi2 { display: block; margin-inline-start: 0; margin-top: .12em; line-height: 1.45; }
+.bi [lang="ar"] { font-family: 'Amiri', inherit; }
+.seg .bi .bi2, .lang-grid .bi .bi2, .th-grid .bi .bi2 { display: block; margin: 0 !important; font-size: .74em; line-height: 1.2; }
+.bi.long .bi2 { margin-left: 0 !important; margin-right: 0 !important; }
+/* 한국어 배치: 화면은 원래(왼쪽 정렬) 그대로 · 아랍어 본문 줄도 왼쪽에 맞춤 */
+html.lay-ko .verses .ln, html.lay-ko .breath .ln, html.lay-ko .pg-line .ln { direction: rtl; unicode-bidi: isolate; text-align: left; }
+html.lay-ko .verses .lines, html.lay-ko .breath { text-align: left; }
+html.lay-ko .gloss.ns { text-align: left; }
+html.lay-ko .ptitle { unicode-bidi: plaintext; }
+/* 배치 고르기 */
+.lay-pick { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.lay-h { font-size: 12.5px; font-weight: 700; margin: 0 0 8px; opacity: .8; }
+.lay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lay-grid button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: start; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surf); color: inherit; font: inherit; cursor: pointer; }
+.lay-grid button b { font-size: 14px; font-family: 'Amiri', inherit; }
+.lay-grid button small { grid-column: 2; font-size: 10.5px; opacity: .7; word-break: keep-all; }
+.lay-grid button[aria-pressed="true"] { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 10%, transparent); }
+.lay-ico { grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 3px; width: 26px; padding: 4px; border-radius: 5px; background: var(--paper); border: 1px solid var(--line); }
+.lay-ico span { display: block; height: 3px; border-radius: 2px; background: currentColor; opacity: .55; }
+.lay-ico span:nth-child(2) { width: 70%; } .lay-ico span:nth-child(3) { width: 45%; }
+.lay-ico.ar span { margin-left: auto; }
+.th-grid .bi { display: block; text-align: center; } .th-grid .bi .bi2 { font-size: .8em; }
+@media (max-width: 640px) { header.top .bi .bi2, .pl-open .bi .bi2 { display: none; } }

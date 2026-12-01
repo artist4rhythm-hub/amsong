@@ -1,9 +1,9 @@
 // 말씀암송 선포구절 — 화면과 동작
 import * as B from "./backend.js";
-import { applyLang, isAr, langMode, LANGS, AD } from "./i18n.js";
+import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.7.0";
+const VERSION = "2.7.1";
 const VERSION_DATE = "2026.12.01";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
@@ -233,7 +233,7 @@ function localize(raw, a) {
   if (!raw || mode === "ko" || !a) return raw;
   return { ...raw, passages: (raw.passages || []).map((p) => {
     const x = a[p.id]; if (!x) return p;
-    return { ...p, ref: x.r, refKo: p.ref, lead: mode === "arko" ? p.lead : [], after: mode === "arko" ? p.after : [], topic: mode === "arko" ? p.topic : "", note: mode === "arko" ? p.note : "",
+    return { ...p, ref: x.r, refKo: p.ref, lead: p.lead, after: p.after, topic: p.topic, note: p.note,
       verses: (p.verses || []).map((v) => { const al = x.v[String(v.n)]; return al ? { ...v, lines: al, gloss: mode === "arko" ? v.lines : [] } : v; }) };
   }) };
 }
@@ -1485,9 +1485,10 @@ function versesSay(p, v) {
   let out = "", lastV = null;
   flat.forEach((x, i) => {
     if (i > cur) return;
-    if (x.vi !== lastV) { out += `<span class="vtag">${x.n ?? ""}</span>`; lastV = x.vi; }
+    if (x.vi !== lastV) { if (lastV !== null) out += glossHtml(p.verses[lastV]); out += `<span class="vtag">${x.n ?? ""}</span>`; lastV = x.vi; }
     out += `<span class="ln${i === cur ? " now" : ""}">${esc(x.l)}</span>`;
   });
+  if (lastV !== null) out += glossHtml(p.verses[lastV]);   // 아랍어 + 한국어: 그 절의 한국어를 작게
   return { html: `<div class="breath" aria-live="polite">${out}</div>`, cur, total: flat.length };
 }
 
@@ -2257,7 +2258,7 @@ async function viewSettings() {
   $app.innerHTML = deskPage(topBar("<b>설정</b>", "#/"), tome(`
     <div class="page-h"><span class="kicker">설정</span><h1>나에게 맞게</h1></div>
     <div class="set-cards">
-    ${card("globe", isAr() ? "اللغة · Language" : "언어 · Language", `<div class="lang-grid" role="group" aria-label="언어">${LANGS.map(([id, label, sub]) => `<button type="button" data-pref="lang" data-val="${id}" aria-pressed="${id === langMode()}" data-noi18n><b>${label}</b><small>${sub}</small></button>`).join("")}</div>`)}
+    ${card("globe", isAr() ? "اللغة · Language" : "언어 · Language", `<div class="lang-grid" role="group" aria-label="언어">${LANGS.map(([id, label, sub]) => `<button type="button" data-pref="lang" data-val="${id}" aria-pressed="${id === langMode()}" data-noi18n><b>${label}</b><small>${sub}</small></button>`).join("")}</div>${isBi() ? `<div class="lay-pick" data-noi18n><p class="lay-h">두 언어 화면 배치 · ترتيب الشاشة</p><div class="lay-grid" role="group" aria-label="배치">${LAYOUTS.map(([id, label, sub]) => `<button type="button" data-pref="layout" data-val="${id}" aria-pressed="${id === layoutMode()}"><i class="lay-ico ${id}" aria-hidden="true"><span></span><span></span><span></span></i><b>${label}</b><small>${sub}</small></button>`).join("")}</div></div>` : ""}`)}
     ${card("sun", "화면 모드", `<div class="th-grid">${THEMES.map((t) => `<button class="th-opt" type="button" data-pref="theme" data-val="${t.id}" aria-pressed="${t.id === theme}" title="${esc(t.desc)}">
         <span class="th-sw" style="background:${t.desk}"><i style="background:${t.paper};color:${t.ink}">${isAr() ? "أ" : "가"}</i></span><span>${t.label}</span></button>`).join("")}</div>
       <p class="muted">기기마다 따로 기억해요 · 위쪽 반달 단추로도 바로 바꿀 수 있어요.</p>`, esc((THEMES.find((t) => t.id === theme) || {}).desc || ""))}
@@ -3134,6 +3135,7 @@ document.addEventListener("click", async (e) => {
     return render();
   }
   if (t.dataset.pref) { setPref(t.dataset.pref, t.dataset.val);
+    if (t.dataset.pref === "layout") applyLang();
     if (t.dataset.pref === "lang") { S.stages = {}; if (PL.open) plClose(); if (isAr() && pref("mode", "read") === "rec") setPref("mode", "read"); applyLang(); }
     if (t.dataset.pref === "plRate") { PL.rate = Number(t.dataset.val) || 1; if (PL.audio) PL.audio.playbackRate = PL.rate; }
     if (t.dataset.pref === "plCont") PL.cont = t.dataset.val === "1";

@@ -3,7 +3,7 @@ import * as B from "./backend.js";
 import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi, rtlNow } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.7.2";
+const VERSION = "2.7.3";
 const VERSION_DATE = "2026.12.01";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
@@ -2324,9 +2324,9 @@ async function viewAdmin(q = {}) {
   if (!S.super && (ADM.tab === "stats" || ADM.tab === "logs")) ADM.tab = "people";   // 2.4.5 — 사용 현황 · 로그는 수퍼 관리자만
   if (!ADM.data) $app.innerHTML = deskPage(topBar("<b>관리</b>", "#/"), tome(`<p class="muted">불러오는 중…</p>`));
   const D = await admLoad();
-  if (ADM.tab === "stats") await admUsage();
+  if (ADM.tab === "stats") { ADM.us.grp = "*"; await admUsage(); }
   if (ADM.tab === "audio") await admAudioLoad();
-  if (ADM.tab === "logs") await admLogsLoad();
+  if (ADM.tab === "logs") { if (ADM.lg.tab === "app") { ADM.us.grp = "*"; await admUsage(); } else await admLogsLoad(); }
   if (rid !== rendering) return;
   // 2.5 — 아이콘 메뉴판 (한눈에 다 보이게 · 잘리지 않게)
   const tabs = [["people", "users", "사람", `<small>${D.rows.length}</small>`], ["req", "inbox", "열람 요청", D.reqs.length ? `<em class="badge">${D.reqs.length}</em>` : ""],
@@ -2353,6 +2353,10 @@ function admFilter(D) {
   }[ADM.sort] || ((a, b) => 0);
   return list.sort(by);
 }
+// 2.7.2 — 사람마다 상태 점 하나: ● 7일 안 · ◐ 8~13일 · ○ 14일 넘게 / 아직
+const quietDays = (st) => st && st.lastAt ? Math.floor((Date.now() - tsMs(st.lastAt)) / 86400e3) : null;
+const ppState = (st) => { const q = quietDays(st); return q === null ? "off" : q <= 7 ? "on" : q <= 13 ? "mid" : "off"; };
+const ppDot = (st) => `<i class="pp-dot ${ppState(st)}" aria-hidden="true"></i>`;
 function admPeopleList(D) {
   const list = admFilter(D);
   if (!list.length) return `<p class="muted adm-empty">${D.rows.length ? "찾는 사람이 없어요." : "아직 등록된 사람이 없어요. 위에서 추가하거나, 들어온 사람이 남긴 열람 요청을 허용해 주세요."}</p>`;
@@ -2364,20 +2368,23 @@ function admPeopleList(D) {
         <span class="pp-n"><b>${esc(r.name || "이름 없음")}</b>${r.group ? `<i class="gb">${esc(r.group)}</i>` : ""}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}${r.role === "admin" ? '<i class="gb ad">관리자</i>' : ""}</span>
         <span class="pp-e">${esc(r.email)} · ${volTxt(r.vols)}</span></span>
       </button>
-      <span class="pp-seen">${st.lastAt ? `${ago(st.lastAt)}<small>${st.days || 1}일 들어옴</small>` : '<small class="never">아직 안 들어옴</small>'}</span>
+      <span class="pp-seen">${st.lastAt ? `<small>${ppDot(st)}${ago(st.lastAt)}</small>` : `<small class="never">${ppDot(st)}아직 안 들어옴</small>`}</span>
     </div>${open ? admEdit(D, r) : ""}`;
   }).join("");
 }
 function admEdit(D, r) {
   const st = D.statBy[r.email] || {};
   return `<form class="pp-edit" data-email="${esc(r.email)}" id="ppEdit">
+    <div class="pp-sum">${st.lastAt ? [["마지막 접속", ago(st.lastAt)], ["들어온 날", `${st.days || 1}일`], ["들어온 횟수", `${nf(st.visits || 0)}번`], ["외운 본문", `${st.mem || 0}개`],
+        ["마지막에 본 본문", esc(st.lastRef || "—")], ["기기", `${esc(st.kind === "phone" ? "폰" : st.kind === "tablet" ? "패드" : st.kind === "desktop" ? "컴퓨터" : st.kind || "—")}${st.app ? " · 홈 화면 앱" : ""}`]].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join("")
+      : `<p class="muted">아직 한 번도 들어오지 않았어요. 앱 주소와 구글 로그인 방법을 다시 알려 주세요.</p>`}</div>
     <div class="g2"><label>이름<input type="text" name="name" value="${esc(r.name || "")}" maxlength="60" placeholder="홍길동"></label>
       <label>분류<input type="text" name="group" list="grpList" value="${esc(r.group || "")}" maxlength="40" placeholder="고르거나 적기"></label></div>
     <div class="g2"><label>세부 (선택)<input type="text" name="sub" value="${esc(r.sub || "")}" maxlength="60" placeholder="3학년 · 1반 · 찬양팀"></label>
       <label>역할<select name="role"><option value="user" ${r.role !== "admin" ? "selected" : ""}>열람</option><option value="admin" ${r.role === "admin" ? "selected" : ""}>관리자</option></select></label></div>
     <label>메모 (선택)<input type="text" name="memo" value="${esc(r.memo || "")}" maxlength="300" placeholder="관리자만 봐요"></label>
     <div><span class="muted">볼 수 있는 책</span>${volChecks("ev", r.vols)}</div>
-    <p class="muted pp-info">등록 ${ymd(r.createdAt) || "예전"}${r.addedBy ? " · " + esc(r.addedBy) : ""}${st.lastAt ? ` · 마지막 접속 ${ago(st.lastAt)} · ${st.days || 1}일 들어옴 · 외운 본문 ${st.mem || 0}` : ""}</p>
+    <p class="muted pp-info">등록 ${ymd(r.createdAt) || "예전"}${r.addedBy ? " · " + esc(r.addedBy) : ""}</p>
     <div class="row-btns"><button class="btn small" type="submit">저장</button><button class="btn ghost small" type="button" data-adm="ppclose">닫기</button>
       <button class="btn ghost small danger" type="button" data-adm="ppdel">삭제</button></div></form>`;
 }
@@ -2426,6 +2433,7 @@ function admPeople(D) {
         <label class="pp-all"><input type="checkbox" id="selAll"> 보이는 사람 ${shown}명 모두 고르기</label></div>` : ""}
     </div>
     ${sel}
+    <p class="pp-legend"><span>${ppDot({ lastAt: Date.now() })}7일 안에 들어옴</span><span>${ppDot({ lastAt: Date.now() - 9 * 86400e3 })}8~13일</span><span>${ppDot(null)}14일 넘게 · 아직</span></p>
     <div class="pp-list" id="ppList">${admPeopleList(D)}</div>`;
 }
 function parseBulk(text, defGroup) {
@@ -2508,6 +2516,45 @@ function usStats(D) {
       B0.users.add(uid); if (!B0.seen.has(uid)) B0.opens += Number(n) || 0;
       const p = P(uid); p.days.add(x.day); if (x.day > p.last) p.last = x.day; }); });
   return { U, days, today, w7, from, reg, regE, rows, dayList, byDay, people, grpOf };
+}
+// 2.7.2 — 앱 상태 (홈 화면 앱 · 최신 버전 · 기기 · 환경 · 오류) → 로그 탭 '앱 상태'에서 봄
+function appHealth(D) {
+  const X = usStats(D), { days, rows, people } = X, curVer = VERSION, Pl = Object.values(people);
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  const latest = Pl.map((p) => p.L).filter(Boolean), withVer = latest.filter((l) => l.ver);
+  const pwaN = withVer.filter((l) => l.pwa).length, verN = withVer.filter((l) => l.ver === curVer).length;
+  const errs = {}; rows.forEach((x) => Object.entries(x.errs || {}).forEach(([k, v]) => {
+    const e = errs[k] = errs[k] || { n: 0, users: new Set(), last: "", vers: new Set() };
+    e.n += v; e.users.add(x.uid); if (x.date > e.last) e.last = x.date; if (x.ver) e.vers.add(x.ver); }));
+  const errN = Object.values(errs).reduce((n, e) => n + e.n, 0);
+  const loadSum = rows.reduce((n, x) => n + (x.loadSum || 0), 0), loadN = rows.reduce((n, x) => n + (x.loadN || 0), 0);
+  const T = (k, v, sub, tone) => `<div class="tile${tone ? " " + tone : ""}"><small>${k}</small><b>${v}</b><span>${sub}</span></div>`;
+  const cnt = (f) => latest.reduce((o, l) => { const k = f(l); if (k) o[k] = (o[k] || 0) + 1; return o; }, {});
+  const PB = (m, hl) => { const L = Object.entries(m).sort((a, b) => hl ? String(b[0]).localeCompare(String(a[0]), undefined, { numeric: true }) : b[1] - a[1]), t = L.reduce((n, x) => n + x[1], 0) || 1;
+    return L.length ? `<div class="us-stack">${L.map(([k, v], i) => `<i style="width:${(v / t * 100).toFixed(2)}%;--o:${Math.max(0.28, 1 - i * 0.2).toFixed(2)}" class="${hl && k === hl ? "hl" : ""}" title="${esc(k)} ${v}명"></i>`).join("")}</div>
+      <div class="us-leg">${L.map(([k, v], i) => `<span class="${hl && k === hl ? "hl" : ""}"><i style="--o:${Math.max(0.28, 1 - i * 0.2).toFixed(2)}"></i>${esc(k)} <b>${v}</b></span>`).join("")}</div>` : `<p class="muted us-empty">—</p>`; };
+  const EL = Object.entries(errs).sort((a, b) => b[1].n - a[1].n).slice(0, 20);
+  const old = latest.filter((l) => l.ver && l.ver !== curVer).length;
+  return `<p class="us-note">최근 ${days}일 동안 들어온 사람마다 마지막 기록 기준이에요. 기간은 '사용 현황'에서 고른 것과 같아요.</p>
+    <div class="tiles us-tiles">
+      ${T("홈 화면 앱", `${pct(pwaN, withVer.length)}%`, `${pwaN}/${withVer.length}명이 앱으로`, withVer.length && pct(pwaN, withVer.length) < 50 ? "warn" : "")}
+      ${T("최신 버전", `${pct(verN, withVer.length)}%`, `${curVer} 쓰는 사람 ${verN}/${withVer.length}`, verN < withVer.length ? "warn" : "")}
+      ${T("여는 속도", loadN ? `${(loadSum / loadN / 1000).toFixed(1)}초` : "—", loadN ? `평균 · ${nf(loadN)}번 잼` : "2.4부터 잼")}
+      ${T("오류", nf(errN), errN ? `${Object.keys(errs).length}가지 · 아래 목록` : "문제 없어요", errN ? "bad" : "")}
+    </div>
+    ${old ? `<p class="us-note">예전 버전을 쓰는 사람이 ${old}명 있어요 — 앱을 완전히 닫았다 다시 열면 새 버전이 들어와요.</p>` : ""}
+    <div class="us-grid">
+      <section class="us-card us-wide"><div class="us-h"><h3>기기 · 환경</h3><span class="muted">사람마다 마지막 기록</span></div>
+        <p class="us-lab">기기</p>${PB(cnt((l) => l.device))}
+        <p class="us-lab">운영체제</p>${PB(cnt((l) => l.os))}
+        <p class="us-lab">브라우저</p>${PB(cnt((l) => l.br))}
+        <p class="us-lab">앱 버전</p>${PB(cnt((l) => l.ver), curVer)}
+        ${latest.some((l) => /안$/.test(l.br || "")) ? `<p class="us-note">카카오톡 · 네이버 앱 안에서 연 사람이 있어요 — 구글 로그인이 막힐 수 있어요.</p>` : ""}</section>
+      <section class="us-card us-wide"><div class="us-h"><h3>오류</h3><span class="muted">어느 화면에서 · 몇 번 · 몇 사람</span></div>
+        ${EL.length ? `<div class="st-wrap"><table class="st-t us-tbl"><thead><tr><th>화면</th><th>오류</th><th class="n">횟수</th><th class="n">사람</th><th>마지막</th><th>버전</th></tr></thead><tbody>
+          ${EL.map(([k, e]) => { const [w, ...m] = k.split(" | "); return `<tr><td>${esc(SCREEN_NAME[w] || w)}</td><td class="t mono">${esc(m.join(" | "))}</td><td class="n">${nf(e.n)}</td><td class="n">${e.users.size}</td><td>${fmtDay(e.last)}</td><td class="t">${esc([...e.vers].join(", "))}</td></tr>`; }).join("")}
+          </tbody></table></div>` : `<p class="muted us-empty">${days}일 동안 기록된 오류가 없어요.</p>`}</section>
+    </div>`;
 }
 function admStats(D) {
   const X = usStats(D), { U, days, today, w7, reg, rows, dayList, byDay, people } = X;
@@ -2595,13 +2642,17 @@ function admStats(D) {
   const EL = Object.entries(errs).sort((a, b) => b[1].n - a[1].n).slice(0, 20);
   const grpChips = [["*", "모두", D.rows.length], ...admGroups(D).map((g) => [g, g, D.rows.filter((r) => r.group === g).length]).filter((x) => x[2])];
 
+  // 챙길 사람 — 이름을 누르면 '사람' 탭에서 그 사람이 열림
+  const careOf = reg.map((r) => ({ r, q: quietDays(D.statBy[r.email]) })).filter((x) => x.q === null || x.q >= 14).sort((a, b) => (b.q ?? 1e9) - (a.q ?? 1e9));
+  const careBtn = (x) => `<button type="button" class="nm care" data-adm="gotoperson" data-v="${esc(x.r.email)}">${esc(x.r.name || x.r.email)}${x.r.group ? `<small>${esc(x.r.group)}</small>` : ""}<em>${x.q === null ? "아직" : x.q + "일"}</em></button>`;
+  const careCard = `<section class="us-card us-wide care-card"><div class="us-h"><h3>챙길 사람</h3><span class="muted">14일 넘게 안 들어왔거나 아직 한 번도 안 들어온 사람 · 이름을 누르면 '사람'에서 열려요</span></div>
+      ${careOf.length ? `<div class="nm-list">${careOf.map(careBtn).join("")}</div>` : `<p class="muted us-empty">없어요 — 모두 2주 안에 들어왔어요 👍</p>`}</section>`;
   return `<div class="us-bar">
       <div class="seg" role="group" aria-label="기간">${US_PERIOD.map(([d, l]) => `<button type="button" data-adm="usd" data-v="${d}" aria-pressed="${d === days}">${l}</button>`).join("")}</div>
       <span class="sp"></span>
       <button class="btn ghost small" type="button" data-adm="usreload">${icon("refresh")}새로 읽기</button>
       <button class="btn ghost small" type="button" data-adm="uscsv">CSV 내려받기</button>
     </div>
-    <div class="grp-chips" role="group" aria-label="분류로 보기">${grpChips.map(([v, l, c]) => `<button class="chip" type="button" data-adm="usg" data-v="${esc(v)}" aria-pressed="${U.grp === v}">${esc(l)} <small>${c}</small></button>`).join("")}</div>
     ${U.err ? `<div class="ok-box warn"><b>사용 현황을 읽지 못했어요</b>보안 규칙에 2.4의 'amsong_usage' 칸이 들어갔는지 확인해 주세요. (그 전 접속 기록만 보여요)</div>` : ""}
     ${!firstUse || firstUse > X.from ? `<p class="us-note">사용 시간 · 시간대 · 화면 · 한 일 · 기기 · 버전 · 오류는 <b>2.4 버전부터</b> 쌓여요${firstUse ? ` (${fmtDay(firstUse)}부터 있음)` : ""}. 사람 수 · 연 횟수는 그 전 접속 기록도 함께 셉니다.</p>` : ""}
     <div class="tiles us-tiles">
@@ -2609,45 +2660,26 @@ function admStats(D) {
       ${T("오늘 · 최근 7일", `${todayN}<small> · ${w7N}</small>`, "명")}
       ${T("하루 평균 사용", minTxt(avgMin), "쓴 날 한 사람 기준")}
       ${T("외운 본문", memAvg.toFixed(1), "한 사람 평균")}
-      ${T("홈 화면 앱", `${pct(pwaN, withVer.length)}%`, `${pwaN}/${withVer.length}명이 앱으로`, withVer.length && pct(pwaN, withVer.length) < 50 ? "warn" : "")}
-      ${T("최신 버전", `${pct(verN, withVer.length)}%`, `${curVer} 쓰는 사람 ${verN}/${withVer.length}`, verN < withVer.length ? "warn" : "")}
-      ${T("아침 알림", `${subsN}`, `명 · 기기 ${devs}대`)}
-      ${T("오류", nf(errN), errN ? `${Object.keys(errs).length}가지 · 아래 목록` : "문제 없어요", errN ? "bad" : "")}
     </div>
+    ${careCard}
     <div class="us-grid">
       <section class="us-card us-wide"><div class="us-h"><h3>날마다</h3>
           <div class="seg mini" role="group" aria-label="무엇을 볼까">${[["users", "사람 수"], ["mins", "사용 시간"], ["opens", "연 횟수"]].map(([k, l]) => `<button type="button" data-adm="usm" data-v="${k}" aria-pressed="${k === metric}">${l}</button>`).join("")}</div>
           <span class="muted">최대 ${nf(peak)}${mUnit} · ${bk > 1 ? "막대 하나 = 한 주" : "진한 막대 = 주일"}</span></div>
         <div class="us-chart">${chart}</div></section>
       <section class="us-card"><div class="us-h"><h3>언제 쓰나</h3><span class="muted">요일 × 시간 (사용 분)</span></div>${heat}</section>
-      <section class="us-card"><div class="us-h"><h3>기기 · 환경</h3><span class="muted">사람마다 마지막 기록</span></div>
-        <p class="us-lab">기기</p>${PB(cnt((l) => l.device))}
-        <p class="us-lab">운영체제</p>${PB(cnt((l) => l.os))}
-        <p class="us-lab">브라우저</p>${PB(cnt((l) => l.br))}
-        <p class="us-lab">앱 버전</p>${PB(cnt((l) => l.ver), curVer)}
-        <p class="us-note">${loadN ? `앱 여는 데 평균 <b>${(loadSum / loadN / 1000).toFixed(1)}초</b> (${nf(loadN)}번 잼)` : "여는 속도는 2.4 버전부터 재요."}${latest.some((l) => /안$/.test(l.br || "")) ? " · 카카오톡 · 네이버 앱 안에서 연 사람이 있어요 — 구글 로그인이 막힐 수 있어요." : ""}</p></section>
       <section class="us-card"><div class="us-h"><h3>많이 쓰는 화면</h3><span class="muted">연 횟수</span></div>${HB(scr, (k) => SCREEN_NAME[k] || k)}</section>
       <section class="us-card"><div class="us-h"><h3>한 일</h3><span class="muted">누른 횟수</span></div>${HB(act, actName)}</section>
-      <section class="us-card us-wide"><div class="us-h"><h3>많이 펼친 단계</h3><span class="muted">본문을 연 횟수</span></div>${HB(stg, stgName, 16, new Set())}</section>
+      <section class="us-card"><div class="us-h"><h3>많이 펼친 단계</h3><span class="muted">본문을 연 횟수</span></div>${HB(stg, stgName, 16, new Set())}</section>
       <section class="us-card us-wide"><div class="us-h"><h3>개선 힌트</h3><span class="muted">${days}일 기준</span></div>
         <div class="us-hints">
           <div><p class="us-lab">아무도 안 연 화면</p><div class="nm-list">${unused.map((k) => `<span class="nm">${esc(SCREEN_NAME[k])}</span>`).join("") || `<span class="muted">${rows.length ? "없어요 — 모든 화면이 쓰였어요" : "2.4 기록이 쌓이면 보여요"}</span>`}</div>
             <p class="us-note">모르는 기능일 수 있어요 → 모임 때 소개하거나, 정말 필요 없으면 줄일 후보.</p></div>
           <div><p class="us-lab">몇 사람만 쓰는 화면</p><div class="nm-list">${rare.map((k) => `<span class="nm">${esc(SCREEN_NAME[k])} <small>${usersOf(k)}명</small></span>`).join("") || `<span class="muted">없어요</span>`}</div>
             <p class="us-note">쓰는 사람에게 어떻게 쓰는지 물어보면 다음 개선 아이디어가 나와요.</p></div>
-          <div><p class="us-lab">등록은 했는데 ${days}일 동안 안 들어온 사람 · ${noUse.length}명</p><div class="nm-list">${noUse.map(nm).join("") || `<span class="muted">없어요 — 모두 들어왔어요</span>`}</div>
-            ${never.length ? `<p class="us-note">그중 한 번도 안 들어온 사람 <b>${never.length}명</b> — 앱 주소와 로그인 방법을 다시 알려 주세요.</p>` : ""}</div>
         </div></section>
       <section class="us-card us-wide"><div class="us-h"><h3>분류별</h3></div>
         <div class="st-wrap"><table class="st-t"><thead><tr><th>분류</th><th>등록</th><th>${days}일 안에 씀</th><th>최근 7일</th><th>한 사람 사용 시간</th><th>평균 외운 본문</th></tr></thead><tbody>${gRows}</tbody></table></div></section>
-      <section class="us-card us-wide"><div class="us-h"><h3>사람별</h3>
-          <select id="usSort" aria-label="사람별 정렬">${[["quiet", "오래 안 들어온 순"], ["most", "많이 쓰는 순"], ["mem", "많이 외운 순"], ["name", "가나다순"]].map(([k, l]) => `<option value="${k}" ${U.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-        <div class="st-wrap"><table class="st-t us-tbl"><thead><tr><th>이름</th><th>마지막</th><th class="n">쓴 날</th><th class="n">사용 시간</th><th class="n">한 일</th><th class="n">외운 본문</th><th>주로 쓰는 화면</th><th>기기 · 버전</th></tr></thead>
-          <tbody>${ppl || `<tr><td colspan="8" class="muted">등록한 사람이 없어요.</td></tr>`}</tbody></table></div></section>
-      <section class="us-card us-wide"><div class="us-h"><h3>오류</h3><span class="muted">어느 화면에서 · 몇 번 · 몇 사람</span></div>
-        ${EL.length ? `<div class="st-wrap"><table class="st-t us-tbl"><thead><tr><th>화면</th><th>오류</th><th class="n">횟수</th><th class="n">사람</th><th>마지막</th><th>버전</th></tr></thead><tbody>
-          ${EL.map(([k, e]) => { const [w, ...m] = k.split(" | "); return `<tr><td>${esc(SCREEN_NAME[w] || w)}</td><td class="t mono">${esc(m.join(" | "))}</td><td class="n">${nf(e.n)}</td><td class="n">${e.users.size}</td><td>${fmtDay(e.last)}</td><td class="t">${esc([...e.vers].join(", "))}</td></tr>`; }).join("")}
-          </tbody></table></div>` : `<p class="muted us-empty">${days}일 동안 기록된 오류가 없어요.</p>`}</section>
     </div>
     <div class="us-priv">${icon("lock")}<div><b>무엇을 모으나</b><p>화면 이름 · 누른 기능의 횟수 · 사용 분 · 시간대 · 기기 종류 · 브라우저 · 앱 버전 · 오류 종류 · 펼친 단계.
       <b>본문에 남긴 형광펜 · 메모 글, 녹음, 위치는 모으지 않아요.</b> 이 화면은 수퍼 관리자만 봅니다.</p></div></div>`;
@@ -2748,16 +2780,16 @@ function admLogs(D) {
   const src = L.tab === "audit" ? (L.audit || []).map((a) => [a.by, nm(a)]) : (L.tab === "err" ? (L.usage || []) : (L.sess || [])).map((x) => [x.uid, nm(x)]);
   const people = [...new Map(src).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), "ko"));
   return `<div class="us-bar">
-      <div class="seg" role="group" aria-label="무엇을 볼까">${[["sess", "접속 기록"], ["audit", "관리 기록"], ["err", "오류"]].map(([k, l]) => `<button type="button" data-adm="lgt" data-v="${k}" aria-pressed="${L.tab === k}">${l}</button>`).join("")}</div>
-      <div class="seg" role="group" aria-label="기간">${LG_DAYS.map(([d, l]) => `<button type="button" data-adm="lgd" data-v="${d}" aria-pressed="${L.days === d}">${l}</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="무엇을 볼까">${[["sess", "접속 기록"], ["audit", "관리 기록"], ["err", "오류"], ["app", "앱 상태"]].map(([k, l]) => `<button type="button" data-adm="lgt" data-v="${k}" aria-pressed="${L.tab === k}">${l}</button>`).join("")}</div>
+      ${L.tab === "app" ? "" : `<div class="seg" role="group" aria-label="기간">${LG_DAYS.map(([d, l]) => `<button type="button" data-adm="lgd" data-v="${d}" aria-pressed="${L.days === d}">${l}</button>`).join("")}</div>`}
       <span class="sp"></span>
       <button class="btn ghost small" type="button" data-adm="lgreload">${icon("refresh")}새로 읽기</button>
-      <button class="btn ghost small" type="button" data-adm="lgcsv">CSV 내려받기</button>
+      ${L.tab === "app" ? "" : `<button class="btn ghost small" type="button" data-adm="lgcsv">CSV 내려받기</button>`}
     </div>
-    <div class="lg-filter"><select id="lgWho" aria-label="사람"><option value="">모든 사람</option>${people.map(([u, n]) => `<option value="${esc(u)}" ${L.who === u ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    ${L.tab === "app" ? appHealth(D) : `<div class="lg-filter"><select id="lgWho" aria-label="사람"><option value="">모든 사람</option>${people.map(([u, n]) => `<option value="${esc(u)}" ${L.who === u ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
       <input type="search" id="lgQ" value="${esc(L.q || "")}" placeholder="찾기 — 이름 · 본문 주소 · 화면 · 기기" autocomplete="off"></div>
     ${L.err ? `<div class="ok-box warn"><b>접속 기록을 읽지 못했어요</b>보안 규칙 2.4.5(amsong_sessions)가 게시됐는지 확인해 주세요.</div>` : ""}
-    <div id="lgBody">${lgBody(D)}</div>
+    <div id="lgBody">${lgBody(D)}</div>`}
     <div class="us-priv">${icon("lock")}<div><b>무엇을 남기나</b><p>들어온 · 나간 시각, 머문 시간, 기기 · 브라우저 · 앱 버전, 본 화면 순서(몇 권 몇 단계 어느 본문을 어떤 방식으로), 외웠어요 · 녹음 채점 저장 같은 누른 기능 이름, 관리자가 바꾼 것.
       <b>형광펜 · 메모 글, 녹음, 위치는 남기지 않아요.</b> 접속 기록은 180일이 지나면 저절로 지워져요. 이 화면은 수퍼 관리자만 봅니다.</p></div></div>`;
 }
@@ -2985,6 +3017,8 @@ async function admClick(t) {
     case "reload": await admLoad(true); ADM.alarms = null; if (ADM.tab === "stats") await admUsage(true); viewAdmin(); toast("새로 불러왔어요"); break;
     case "usd": ADM.us.days = Number(t.dataset.v) || 30; viewAdmin(); break;
     case "usg": ADM.us.grp = t.dataset.v; viewAdmin(); break;
+    case "gotoperson": ADM.q = ""; ADM.grp = "*"; ADM.open = t.dataset.v; ADM.panel = null; go("#/admin?t=people");
+      setTimeout(() => { const e = document.querySelector(`.pp[data-email="${CSS.escape(t.dataset.v)}"]`); if (e) e.scrollIntoView({ block: "center", behavior: "smooth" }); }, 250); break;
     case "usm": ADM.us.metric = t.dataset.v; viewAdmin(); break;
     case "usreload": await admLoad(true); await admUsage(true); viewAdmin(); toast("새로 읽었어요"); break;
     case "uscsv": usCsv(D); break;
@@ -3064,7 +3098,7 @@ async function admClick(t) {
     }
     case "lgt": ADM.lg.tab = t.dataset.v; ADM.lg.who = ""; viewAdmin(); break;
     case "lgd": ADM.lg.days = Number(t.dataset.v) || 7; await admLogsLoad(true); viewAdmin(); break;
-    case "lgreload": await admLogsLoad(true); viewAdmin(); toast("새로 읽었어요"); break;
+    case "lgreload": if (ADM.lg.tab === "app") await admUsage(true); else await admLogsLoad(true); viewAdmin(); toast("새로 읽었어요"); break;
     case "lgcsv": lgCsv(D); break;
     case "aupause": {
       const v = t.dataset.v;

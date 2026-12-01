@@ -1675,3 +1675,23 @@ html.lay-ko .ptitle { unicode-bidi: plaintext; }
 /* 오른쪽→왼쪽: 줄 첫머리 내어쓰기를 오른쪽에서 (넘침 막기) · 한국어 배치의 아랍어 줄은 내어쓰기 없이 */
 html[dir="rtl"] .lines .ln, html[dir="rtl"] .breath .ln, html[dir="rtl"] .plain-lines .ln { padding-left: 0; padding-right: 1.1em; }
 html.lay-ko .lines .ln, html.lay-ko .breath .ln { padding-left: 0; padding-right: 0; text-indent: 0; }
+
+/* 2.7.2 관리 — 사람: 상태 점 · 열면 사용 요약 · 사용 현황: 챙길 사람 */
+.pp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 6px; vertical-align: 1px; border: 1.5px solid var(--acc); background: var(--acc); }
+.pp-dot.mid { background: linear-gradient(90deg, var(--acc) 50%, transparent 50%); }
+.pp-dot.off { background: transparent; border-color: var(--sub, #999); }
+.pp-seen { display: flex; align-items: center; gap: 0; white-space: nowrap; }
+.pp-seen small { font-size: 12px; opacity: .75; }
+.pp-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; opacity: .7; margin: 6px 2px 8px; }
+.pp-legend span { display: inline-flex; align-items: center; }
+.pp-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 4px; }
+.pp-sum > div { background: var(--paper2, rgba(0,0,0,.03)); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.pp-sum small { display: block; font-size: 11px; opacity: .7; }
+.pp-sum b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-sum > p { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 480px) { .pp-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.care-card .nm.care { cursor: pointer; font: inherit; border: 1px solid var(--line); background: var(--surf); color: inherit; }
+.care-card .nm.care em { font-style: normal; font-size: 11px; margin-inline-start: 6px; color: #b4532a; font-weight: 700; }
+.care-card .nm.care:hover { border-color: var(--acc); }
+.care-card { margin: 12px 0; }
+.pp-seen small { display: inline-flex; align-items: center; }

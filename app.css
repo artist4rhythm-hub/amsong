@@ -1695,3 +1695,7 @@ html.lay-ko .lines .ln, html.lay-ko .breath .ln { padding-left: 0; padding-right
 .care-card .nm.care:hover { border-color: var(--acc); }
 .care-card { margin: 12px 0; }
 .pp-seen small { display: inline-flex; align-items: center; }
+
+/* 2.8 아랍어 음성 */
+.au-lang { margin-bottom: 10px; }
+.pl-chip.pl-lang span { font-family: 'Amiri', inherit; }

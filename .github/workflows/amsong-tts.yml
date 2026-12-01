@@ -4,6 +4,8 @@
 #            앱에서 내린 목소리의 음성은 지움 · 세 권 다 만든 목소리만 amsong_config/audio.ready 에 넣어 앱에서 고를 수 있게 함
 #            이미 같은 글·목소리·빠르기로 만든 본문은 건너뜀 (본문을 고쳐 올린 뒤 다시 돌리면 바뀐 본문만 새로 만듦)
 #   sample = 목소리 시안 6개
+#   lang   = all(한국어 + 아랍어) · ko · ar  — 아랍어(2.8): 반다이크 본문(앱의 ar/ar{권}.json)을 구글 아랍어(ar-XA) 목소리로
+#            저장: amsong_audio/{권}/passages/{본문id}@ar_{목소리} · 앱에 내놓은 아랍어 목소리 = amsong_config/audio.arVoices · 다 만든 것 = arReady
 # 필요한 비밀값
 #   AMSONG_TTS_KEY     = 구글 클라우드 'amsong-tts' 프로젝트의 API 키 (Text-to-Speech 전용)
 #   AMSONG_FIREBASE_SA = Firebase(amsong-99f03) 서비스 계정 키 (아침 알림과 같은 것)
@@ -22,6 +24,12 @@ on:
         default: "build"
         type: choice
         options: [build, sample, pausetest]
+      lang:
+        description: "언어 — all = 한국어 + 아랍어 · ko = 한국어만 · ar = 아랍어만 (sample은 ko 또는 ar)"
+        required: true
+        default: "all"
+        type: choice
+        options: [all, ko, ar]
       voice:
         description: "이 목소리만 (비우면 앱에 내놓은 목소리 전부 · 예: Gacrux 또는 Kore,Charon)"
         required: false
@@ -70,6 +78,7 @@ jobs:
           FORCE: ${{ inputs.force || false }}
           ONLY: ${{ inputs.only }}
           ONLYV: ${{ inputs.voice }}
+          LANG_: ${{ inputs.lang || 'all' }}
         run: |
           if [ -z "$FIREBASE_SA" ]; then echo "비밀값 AMSONG_FIREBASE_SA 가 없어요"; exit 1; fi
           if [ -z "$TTS_KEY" ]; then echo "비밀값 AMSONG_TTS_KEY 가 아직 없어요 (Settings → Secrets and variables → Actions)"; exit 1; fi
@@ -83,7 +92,8 @@ jobs:
           if (sa.project_id !== PROJECT) { console.error("앱 전용 프로젝트(" + PROJECT + ")의 키가 아니라서 멈춰요: " + sa.project_id); process.exit(1); }
           admin.initializeApp({ credential: admin.credential.cert(sa), projectId: PROJECT });
           const db = admin.firestore(), FV = admin.firestore.FieldValue;
-          const KEY = process.env.TTS_KEY, MODE = process.env.MODE || "sample";
+          const KEY = process.env.TTS_KEY, MODE = process.env.MODE || "sample", LANG = process.env.LANG_ || "all";
+          const AR_URL = "https://artist4rhythm-hub.github.io/amsong/ar/ar";
           const RATE = Math.min(1.3, Math.max(0.7, Number(process.env.RATE) || 0.95));
           const logRef = db.doc("amsong_config/ttsLog");
 
@@ -112,9 +122,9 @@ jobs:
           let PAUSE = "comma";
           const sayLines = (lines, pm = PAUSE) => {
             const a = (lines || []).map(clean).filter(Boolean);
-            const end = (l) => /[.!?…”’"']$/.test(l) ? l : l.replace(/[,;:]$/, "") + ".";
+            const end = (l) => /[.!?…”’"'؟»]$/.test(l) ? l : l.replace(/[,;:،؛]$/, "") + ".";
             if (PTAG[pm]) return a.map((l, i) => i < a.length - 1 ? l : end(l)).join(PTAG[pm]);
-            return a.map((l, i) => /[.,!?;:…”’"']$/.test(l) ? l : l + (i < a.length - 1 ? "," : ".")).join(" ");
+            return a.map((l, i) => /[.,!?;:…”’"'،؛؟»]$/.test(l) ? l : l + (i < a.length - 1 ? "," : ".")).join(" ");
           };
           const isMarkup = (t) => /\[pause( short| long)?\]/.test(t);
           const verseText = (p, pm) => p.verses.map((v) => sayLines(v.lines, pm)).join(" ");
@@ -130,6 +140,22 @@ jobs:
                 throw e;
               }
             }
+          }
+          // 아랍어 본문 주소: "١ كورنثوس ١٣: ١-١٣" → "كورنثوس الأولى، الأصحاح ١٣، الأعداد من ١ إلى ١٣"
+          const ORDF = { "١": "الأولى", "٢": "الثانية", "٣": "الثالثة" }, ORDM = { "١": "الأول", "٢": "الثاني", "٣": "الثالث" };
+          const MASC = /^(صموئيل|ملوك|الملوك|أخبار|أخبار الأيام)$/;
+          function sayRefAr(r) {
+            const m = String(r).trim().match(/^(?:([١٢٣])\s+)?(.+?)\s+([٠-٩]+):\s*([٠-٩،,\-\s]+)$/);
+            if (!m) return String(r);
+            const book = m[1] ? `${m[2]} ${(MASC.test(m[2]) ? ORDM : ORDF)[m[1]]}` : m[2];
+            const v = m[4].trim(), rg = v.match(/^([٠-٩]+)\s*-\s*([٠-٩]+)$/);
+            const vs = rg ? `الأعداد من ${rg[1]} إلى ${rg[2]}` : /[،,]/.test(v) ? `الأعداد ${v.split(/\s*[،,]\s*/).join(" و")}` : `العدد ${v}`;
+            return `${book}، الأصحاح ${m[3]}، ${vs}`;
+          }
+          const AR = {};
+          async function arVol(vol) {
+            if (!AR[vol]) { const r = await fetch(AR_URL + vol + ".json?t=" + Date.now()); if (!r.ok) throw new Error("아랍어 본문 파일을 못 받았어요: ar" + vol + ".json"); AR[vol] = (await r.json()).p; }
+            return AR[vol];
           }
           const LABEL = { Sulafat: "따뜻한 여성", Gacrux: "차분한 여성", Kore: "또렷한 여성", Aoede: "밝은 여성", Leda: "젊은 여성",
             Charon: "차분한 남성", Iapetus: "맑은 남성", Schedar: "고른 남성", Orus: "단단한 남성", Achird: "다정한 남성" };
@@ -230,8 +256,90 @@ jobs:
             console.log("본문 음성 완료 · 새로 " + made + "개 · 그대로 " + skipped + "개 · " + chars + "자 · " + Math.round(bytes / 1048576 * 10) / 10 + "MB");
           }
 
+          // ── 아랍어 본문 음성 (2.8)
+          async function buildAr() {
+            const cfg = (await db.doc("amsong_config/audio").get()).data() || {};
+            const offeredAll = [...new Set([cfg.arVoice, ...(cfg.arVoices || [])].filter(Boolean))];
+            if (!offeredAll.length) { console.log("아랍어: 앱에 내놓은 목소리가 아직 없어요 (앱 → 관리 → 음성 → 아랍어) · 건너뜀"); return; }
+            const ONLYV = String(process.env.ONLYV || "").split(/[^A-Za-z]+/).filter(Boolean);
+            const offered = offeredAll.filter((v) => !ONLYV.length || ONLYV.includes(v.split("-").pop()));
+            PAUSE = cfg.pause || "comma";
+            console.log("아랍어 · 줄바꿈 쉼: " + PAUSE + " · 목소리: " + offered.map((v) => v.split("-").pop()).join(", "));
+            const VOLS = String(process.env.VOLS || "1,2,3").split(/[^0-9]+/).filter(Boolean);
+            const FORCE = String(process.env.FORCE) === "true";
+            const ONLY = String(process.env.ONLY || "").split(/[^A-Za-z0-9]+/).filter(Boolean);
+            const sigOf = (s) => { let h = 2166136261; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
+            const asfx = (sh) => "@ar_" + sh;
+            let made = 0, skipped = 0, parts = 0, chars = 0, bytes = 0, miss = 0;
+            const t0 = Date.now(), stagesOf = {};
+            for (const vol of ["1", "2", "3"]) stagesOf[vol] = (await db.collection("amsong_books/" + vol + "/stages").get()).docs.map((d) => d.data()).sort((a, b) => a.num - b.num);
+            const log = (extra) => logRef.set({ last: { mode: MODE, lang: "ar", ok: true, at: Date.now(), rate: RATE, pause: PAUSE, voices: offered.map((v) => v.split("-").pop()), made, skipped, chars, error: "", ...extra } }, { merge: true });
+            for (const vol of ["1", "2", "3"]) {   // 앱에서 내린 아랍어 목소리는 지움
+              const sum = (await db.doc("amsong_audio/" + vol).get()).data() || {};
+              for (const sh of Object.keys(sum.arVoices || {}).filter((sh) => !offeredAll.some((v) => v.endsWith("-" + sh)))) {
+                let n = 0;
+                for (const st of stagesOf[vol]) for (const p of st.passages || []) {
+                  const ref = db.doc("amsong_audio/" + vol + "/passages/" + p.id + asfx(sh)), d = (await ref.get()).data();
+                  if (!d) continue;
+                  for (let i = 0; i < (d.count || 0); i++) await db.doc("amsong_audio/" + vol + "/passages/" + p.id + asfx(sh) + "_" + i).delete();
+                  await ref.delete(); n++;
+                }
+                await db.doc("amsong_audio/" + vol).set({ arVoices: { [sh]: FV.delete() } }, { merge: true });
+                console.log("지움: " + vol + "권 · 아랍어 " + sh + " 목소리 본문 " + n + "개");
+              }
+            }
+            for (const full of offered) {
+              const short = full.split("-").pop(), voice = { name: "ar-XA-Chirp3-HD-" + short, languageCodes: ["ar-XA"] };
+              console.log("── 아랍어 목소리: " + short);
+              for (const vol of VOLS) {
+                const stages = stagesOf[vol] || [], A = await arVol(vol);
+                let volN = 0, volBytes = 0;
+                for (const st of stages) for (const p of st.passages || []) {
+                  if (ONLY.length && !ONLY.includes(p.id)) continue;
+                  const a = A[p.id], vs = p.verses || [];
+                  if (!a || vs.some((v) => !(a.v[String(v.n)] || []).length)) { miss++; console.log("아랍어 본문 없음 · 건너뜀: " + p.id + " " + p.ref); continue; }
+                  const key = p.id + asfx(short);
+                  const texts = [sayRefAr(a.r) + "."].concat(vs.map((v) => sayLines(a.v[String(v.n)])));
+                  const sig = sigOf(voice.name + "|" + RATE + "|" + texts.join("|"));
+                  const idxRef = db.doc("amsong_audio/" + vol + "/passages/" + key);
+                  const old = (await idxRef.get()).data();
+                  if (!FORCE && old && old.sig === sig) { skipped++; volN++; volBytes += old.bytes || 0; continue; }
+                  const info = []; let pb = 0;
+                  const one = async (i) => {
+                    const r = await speak(voice, texts[i]);
+                    const b = Math.round(r.audioContent.length * 0.75);
+                    await db.doc("amsong_audio/" + vol + "/passages/" + key + "_" + i).set({ pid: p.id, i, n: i ? vs[i - 1].n : 0, sig, b64: r.audioContent, bytes: b });
+                    info[i] = { i, n: i ? vs[i - 1].n : 0, bytes: b }; pb += b; chars += texts[i].length; parts++;
+                  };
+                  for (let i = 0; i < texts.length; i += 6) await Promise.all(texts.slice(i, i + 6).map((_, k) => one(i + k)));
+                  if (old && old.count > texts.length) for (let i = texts.length; i < old.count; i++) await db.doc("amsong_audio/" + vol + "/passages/" + key + "_" + i).delete();
+                  await idxRef.set({ pid: p.id, vol: String(vol), num: st.num, ref: a.r, lang: "ar", voice: voice.name, short, rate: RATE, sig, count: texts.length, parts: info, bytes: pb, at: FV.serverTimestamp() });
+                  made++; volN++; volBytes += pb; bytes += pb;
+                  console.log("만듦: 아랍어 " + short + " · " + vol + "권 " + st.num + "단계 " + p.ref + " · " + texts.length + "조각 · " + Math.round(pb / 1024) + "KB");
+                  if (made % 10 === 0) await log({ running: true, now: short });
+                }
+                if (!ONLY.length) await db.doc("amsong_audio/" + vol).set({ vol: String(vol), arVoices: { [short]: { passages: volN, bytes: volBytes, at: Date.now() } }, at: FV.serverTimestamp() }, { merge: true });
+              }
+              const ready = [];
+              for (const v of offeredAll) {
+                const sh = v.split("-").pop(); let ok = true;
+                for (const vol of ["1", "2", "3"]) {
+                  const total = (stagesOf[vol] || []).reduce((a, st) => a + (st.passages || []).length, 0);
+                  if (!total) continue;
+                  const sum = (await db.doc("amsong_audio/" + vol).get()).data() || {};
+                  if (((sum.arVoices && sum.arVoices[sh] && sum.arVoices[sh].passages) || 0) < total) ok = false;
+                }
+                if (ok) ready.push(sh);
+              }
+              await db.doc("amsong_config/audio").set({ arReady: ready }, { merge: true });
+              console.log("앱에서 고를 수 있는 아랍어 목소리: " + (ready.join(", ") || "아직 없음"));
+            }
+            await log({ running: false, vols: VOLS, parts, bytes, miss, secs: Math.round((Date.now() - t0) / 1000) });
+            console.log("아랍어 음성 완료 · 새로 " + made + "개 · 그대로 " + skipped + "개 · 빠짐 " + miss + "개 · " + chars + "자 · " + Math.round(bytes / 1048576 * 10) / 10 + "MB");
+          }
+
           try {
-            if (MODE === "build") { await build(); process.exit(0); }
+            if (MODE === "build") { if (LANG !== "ar") await build(); if (LANG !== "ko") await buildAr(); process.exit(0); }
             const acfg = (await db.doc("amsong_config/audio").get()).data() || {};
             PAUSE = acfg.pause || "comma";
             if (MODE === "pausetest") {
@@ -256,9 +364,10 @@ jobs:
               process.exit(0);
             }
             if (MODE !== "sample") throw new Error("아직 준비 중인 방식이에요: " + MODE);
-            const { voices = [] } = await api("voices?languageCode=ko-KR");
+            const SL = LANG === "ar" ? "ar" : "ko";
+            const { voices = [] } = await api("voices?languageCode=" + (SL === "ar" ? "ar-XA" : "ko-KR"));
             const chirp = voices.filter((v) => /Chirp3-HD/.test(v.name));
-            if (!chirp.length) throw new Error("한국어 Chirp 3 HD 목소리를 찾지 못했어요");
+            if (!chirp.length) throw new Error((SL === "ar" ? "아랍어" : "한국어") + " Chirp 3 HD 목소리를 찾지 못했어요");
             const short = (v) => v.name.split("-").pop();
             let pick = WANT.map((w) => chirp.find((v) => short(v) === w)).filter(Boolean);
             for (const v of chirp) { if (pick.length >= 6) break; if (!pick.includes(v)) pick.push(v); }
@@ -266,18 +375,20 @@ jobs:
             const st = (await db.doc("amsong_books/1/stages/1").get()).data();
             const p = st && (st.passages || []).find((x) => /^갈라디아서 2:20/.test(x.ref));
             if (!p) throw new Error("1권 1단계에서 갈라디아서 2:20을 찾지 못했어요 (본문을 먼저 올려 주세요)");
-            const text = sayRef(p.ref, "ko") + ". " + verseText(p);
+            let text = sayRef(p.ref, "ko") + ". " + verseText(p);
+            if (SL === "ar") { const a = (await arVol("1"))[p.id]; if (!a) throw new Error("아랍어 갈라디아서 2:20을 찾지 못했어요"); text = sayRefAr(a.r) + ". " + p.verses.map((v) => sayLines(a.v[String(v.n)])).join(" "); }
 
             const done = [];
             for (const v of pick) {
               const r = await speak(v, text);
               const s = short(v);
-              await db.doc("amsong_audio_samples/" + s).set({ voice: v.name, short: s, gender: v.ssmlGender || "", label: LABEL[s] || "",
+              const id = (SL === "ar" ? "ar_" : "") + s;
+              await db.doc("amsong_audio_samples/" + id).set({ voice: v.name, short: id, lang: SL, gender: v.ssmlGender || "", label: LABEL[s] || "",
                 ref: p.ref, rate: RATE, b64: r.audioContent, bytes: Math.round(r.audioContent.length * 0.75), at: FV.serverTimestamp() });
-              done.push(s); console.log("만듦: " + v.name + " · " + Math.round(r.audioContent.length * 0.75 / 1024) + "KB");
+              done.push(id); console.log("만듦: " + v.name + " · " + Math.round(r.audioContent.length * 0.75 / 1024) + "KB");
             }
             const old = await db.collection("amsong_audio_samples").get();
-            for (const d of old.docs) if (!done.includes(d.id) && !(d.data() || {}).test) await d.ref.delete();
+            for (const d of old.docs) { const x = d.data() || {}; if (!done.includes(d.id) && !x.test && (x.lang || "ko") === SL) await d.ref.delete(); }
             await logRef.set({ last: { mode: MODE, ok: true, at: Date.now(), rate: RATE, voices: done, chars: text.length * done.length, error: "" } }, { merge: true });
             console.log("목소리 시안 " + done.length + "개 완료 · 앱 → 관리 → 음성 에서 들어 보세요");
           } catch (e) {

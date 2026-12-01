@@ -3,7 +3,7 @@ import * as B from "./backend.js";
 import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi, rtlNow } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.7.3";
+const VERSION = "2.8.0";
 const VERSION_DATE = "2026.12.01";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
@@ -1831,19 +1831,35 @@ const VOICE_LABEL = { Sulafat: "따뜻한 여성", Gacrux: "차분한 여성", K
   Charon: "차분한 남성", Iapetus: "맑은 남성", Schedar: "고른 남성", Orus: "단단한 남성", Achird: "다정한 남성" };
 const vShort = (v) => String(v || "").split("-").pop();
 const vLabel = (sh) => VOICE_LABEL[sh] || sh;
-const plSfx = (sh) => sh === "Gacrux" ? "" : "@" + sh;
+// 음성 언어 (2.8): 한국어 화면 = 한국어 음성 · 완전 아랍어 = 아랍어 음성 · 아랍어 + 한국어 = 고르기(기본 아랍어)
+const arAudioReady = () => !!(S.audioCfg && (S.audioCfg.arReady || []).length);
+function plLang() {
+  const m = langMode();
+  if (m === "ko") return "ko";
+  if (m === "ar") return "ar";
+  return pref("plLang", "ar") === "ko" || !arAudioReady() ? "ko" : "ar";   // 아랍어 음성이 아직 없으면 한국어로
+}
+const plSfx = (sh, lang = "ko") => lang === "ar" ? "@ar_" + sh : sh === "Gacrux" ? "" : "@" + sh;
+const plVoiceKey = (lang) => lang === "ar" ? "plVoiceAr" : "plVoice";
 async function plCfg(force) {
   if (S.audioCfg === undefined || force) { try { S.audioCfg = await B.getConfig("audio"); } catch (e) { S.audioCfg = null; } }
   return S.audioCfg;
 }
-function plVoices() {
-  const c = S.audioCfg || {}, cdef = vShort(c.voice) || "Gacrux";
+function plVoices(lang = plLang()) {
+  const c = S.audioCfg || {};
+  if (lang === "ar") {
+    const ready = c.arReady || [], cdef = vShort(c.arVoice) || ready[0] || "";
+    const def = ready.includes(cdef) ? cdef : ready[0] || "";
+    const list = [def, ...(c.arVoices || []).map(vShort)].filter((x, i, a) => x && a.indexOf(x) === i && ready.includes(x));
+    return { def, list: list.length ? list : def ? [def] : [] };
+  }
+  const cdef = vShort(c.voice) || "Gacrux";
   const ready = c.ready && c.ready.length ? c.ready : [cdef];
   const def = ready.includes(cdef) ? cdef : ready[0];
   const list = [def, ...(c.voices || []).map(vShort)].filter((x, i, a) => x && a.indexOf(x) === i && ready.includes(x));
   return { def, list: list.length ? list : [def] };
 }
-function plVoiceNow() { const { def, list } = plVoices(), v = pref("plVoice", ""); return list.includes(v) ? v : def; }
+function plVoiceNow(lang = plLang()) { const { def, list } = plVoices(lang), v = pref(plVoiceKey(lang), ""); return list.includes(v) ? v : def; }
 const plB64 = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return URL.createObjectURL(new Blob([u], { type: "audio/mpeg" })); };
 async function plUrl(vol, key, i) {
   const sig = PL.idx && PL.key === key ? PL.idx.sig : "";
@@ -1868,12 +1884,13 @@ async function plLoad(c, from = 0, autoplay = true) {
   plDraw();
   await plCfg();
   if (my !== PL.token) return;
-  let idx = null, voice = plVoiceNow();
-  try { idx = await B.getAudioIndex(PL.vol, PL.pid + plSfx(voice)); } catch (e) {}
-  const def = plVoices().def;
-  if ((!idx || !idx.count) && voice !== def) { voice = def; try { idx = await B.getAudioIndex(PL.vol, PL.pid + plSfx(def)); } catch (e) {} }   // 그 목소리가 아직 없으면 기본 목소리로
+  const lang = plLang();
+  let idx = null, voice = plVoiceNow(lang);
+  try { if (voice) idx = await B.getAudioIndex(PL.vol, PL.pid + plSfx(voice, lang)); } catch (e) {}
+  const def = plVoices(lang).def;
+  if ((!idx || !idx.count) && def && voice !== def) { voice = def; try { idx = await B.getAudioIndex(PL.vol, PL.pid + plSfx(def, lang)); } catch (e) {} }   // 그 목소리가 아직 없으면 기본 목소리로
   if (my !== PL.token) return;
-  PL.voice = voice; PL.key = PL.pid + plSfx(voice);
+  PL.lang = lang; PL.voice = voice; PL.key = PL.pid + plSfx(voice, lang);
   if (!idx || !idx.count) { PL.state = "none"; PL.playing = false; plDraw(); return; }
   PL.idx = idx;
   PL.i = Math.min(from, idx.count - 1);
@@ -1993,7 +2010,8 @@ function plDraw() {
     return;
   }
   const chip = (k, ic, label, short, on) => `<button class="pl-chip" type="button" data-pl="${k}" aria-pressed="${on}" title="${label}" aria-label="${label}">${icon(ic)}<span class="lg">${label}</span><span class="sh">${short}</span></button>`;
-  const V = plVoices(), vnow = PL.voice || plVoiceNow();
+  const V = plVoices(PL.lang || plLang()), vnow = PL.voice || plVoiceNow();
+  const lchip = isBi() && arAudioReady() ? `<button class="pl-chip pl-lang" type="button" data-pl="lang" aria-label="음성 언어" data-noi18n>${icon("globe")}<span>${(PL.lang || plLang()) === "ar" ? "العربية" : "한국어"}</span></button>` : "";
   const vsel = V.list.length > 1 ? `<label class="pl-chip pl-vsel" title="목소리">${icon("head")}<select data-plv aria-label="목소리">${V.list.map((x) => `<option value="${x}" ${x === vnow ? "selected" : ""}>${vLabel(x)}</option>`).join("")}</select></label>` : "";
   bar.innerHTML = `<div class="pl-prog"><i style="width:${n ? ((PL.i / n) * 100).toFixed(1) : 0}%"></i></div>
     <div class="pl-l1">${playBtn}
@@ -2002,7 +2020,7 @@ function plDraw() {
       <button class="pl-ic" type="button" data-pl="next" aria-label="다음 절" ${!n || PL.i >= n - 1 ? "disabled" : ""}>${icon("skip")}</button>
       <button class="pl-ic" type="button" data-pl="mini" aria-label="작게 접기">${icon("chevd")}</button>
       <button class="pl-ic" type="button" data-pl="close" aria-label="듣기 닫기">${icon("close")}</button></div>
-    <div class="pl-chips">${chip("rep", "rep1", "한 절 반복", "반복", PL.rep)}${chip("follow", "mic", "따라 하기", "따라", PL.follow)}${chip("cont", "list", "이어 듣기", "이어", PL.cont)}${vsel}
+    <div class="pl-chips">${chip("rep", "rep1", "한 절 반복", "반복", PL.rep)}${chip("follow", "mic", "따라 하기", "따라", PL.follow)}${chip("cont", "list", "이어 듣기", "이어", PL.cont)}${lchip}${vsel}
       <button class="pl-chip rate" type="button" data-pl="rate" aria-label="빠르기 ${PL.rate}배">${PL.rate.toFixed(1)}×</button></div>`;
   plProg();
 }
@@ -2048,6 +2066,8 @@ document.addEventListener("click", (e) => {
     if (k === "rep") { PL.rep = !PL.rep; if (PL.rep) PL.follow = false; }
     if (k === "follow") { PL.follow = !PL.follow; if (PL.follow) PL.rep = false; }
     if (k === "cont") { PL.cont = !PL.cont; setPref("plCont", PL.cont ? "1" : "0"); }
+    if (k === "lang") { const nl = (PL.lang || plLang()) === "ar" ? "ko" : "ar"; setPref("plLang", nl); const st = S.stages[PL.vol + "_" + PL.num], p = st && st.passages.find((x) => x.id === PL.pid);
+      if (p) plLoad({ vol: PL.vol, num: PL.num, p, st, mode: PL.mode }, PL.i, PL.playing || PL.state === "load" || PL.state === "gap"); toast(nl === "ar" ? "العربية · 아랍어 음성으로 들어요" : "한국어 음성으로 들어요"); return; }
     if (k === "rate") { PL.rate = PL_RATES[(PL_RATES.indexOf(PL.rate) + 1) % PL_RATES.length]; setPref("plRate", String(PL.rate)); if (PL.audio) PL.audio.playbackRate = PL.rate; }
     plDraw();
     return;
@@ -2063,12 +2083,18 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const sel = e.target.closest && e.target.closest("[data-plv]");
   if (!sel) return;
-  setPref("plVoice", sel.value);
+  setPref(plVoiceKey(PL.lang || plLang()), sel.value);
   const st = S.stages[PL.vol + "_" + PL.num], p = st && st.passages.find((x) => x.id === PL.pid);
   if (p) plLoad({ vol: PL.vol, num: PL.num, p, st, mode: PL.mode }, PL.i, PL.playing || PL.state === "load" || PL.state === "gap");
   toast(vLabel(sel.value) + " 목소리로 들어요");
 });
-const plBtn = () => langMode() === "ar" ? "" : `<button class="pl-open" type="button" data-pl="toggle" aria-pressed="${PL.open}" aria-label="듣기">${icon("head")}<span>듣기</span></button>`;
+// 완전 아랍어: 아랍어 음성이 준비됐을 때만 듣기 단추 (설정은 처음 한 번 읽어 옴)
+function plBtnOk() {
+  if (langMode() !== "ar") return true;
+  if (S.audioCfg === undefined) { if (!S._cfgKick) { S._cfgKick = true; plCfg().then(() => { if (arAudioReady() && /^#\/p\//.test(location.hash)) render(); }); } return false; }
+  return arAudioReady();
+}
+const plBtn = () => !plBtnOk() ? "" : `<button class="pl-open" type="button" data-pl="toggle" aria-pressed="${PL.open}" aria-label="듣기">${icon("head")}<span>듣기</span></button>`;
 
 // ───────── 녹음 · 채점
 function recBody(p, v, m) { const r = recParts(p, v, m); return r.panel + r.verses + r.foot; }
@@ -2245,7 +2271,7 @@ async function viewSettings() {
   const E = envInfo(), P = S.pushCfg || {}, on = pushOnHere(), at = alarmTxt(P);
   const devs = Object.entries((S.myPush && S.myPush.devices) || {});
   await plCfg();
-  const VV = plVoices(), VN = plVoiceNow();
+  const AL = plLang(), VV = plVoices(AL), VN = plVoiceNow(AL);
   // 2.5 — 묶음 카드 · 한 줄 고르기 · 켜고 끄기는 스위치
   const card = (ic, title, body, right = "") => `<section class="set-card"><div class="cb-h">${icon(ic)}<b>${title}</b>${right ? `<em>${right}</em>` : ""}</div>${body}</section>`;
   const seg = (name, cur, list, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(([val, lb]) => `<button type="button" data-pref="${name}" data-val="${val}" aria-pressed="${val === cur}">${lb}</button>`).join("")}</div>`;
@@ -2268,7 +2294,7 @@ async function viewSettings() {
       <p class="muted">기기마다 따로 기억해요 · 위쪽 반달 단추로도 바로 바꿀 수 있어요.</p>`, esc((THEMES.find((t) => t.id === theme) || {}).desc || ""))}
     ${card("type", "본문 글자 크기", `<div class="seg fs-seg" role="group" aria-label="본문 글자 크기">${SIZES.map(([v]) => `<button type="button" data-pref="size" data-val="${v}" aria-pressed="${v === size}" aria-label="${SIZE_SHORT[v] || v}"><span style="font-size:${Math.round(20 * Number(v))}px">${isAr() ? "أ" : "가"}</span></button>`).join("")}</div>
       <div class="size-demo paperink"${isAr() ? ' dir="rtl" data-noi18n' : ""}><span class="ln">${isAr() ? "فِي ٱلْبَدْءِ خَلَقَ ٱللهُ ٱلسَّمَاوَاتِ وَٱلْأَرْضَ." : "태초에 하나님이 천지를 창조하시니라"}</span></div>`, `${SIZE_SHORT[size] || ""} · 기기마다 따로`)}
-    ${card("head", "듣기", `${VV.list.length > 1 ? `<div class="set-sub">목소리</div><div class="vo-grid" role="group" aria-label="목소리">${VV.list.map((x) => `<button type="button" data-pref="plVoice" data-val="${x}" aria-pressed="${x === VN}">${icon("head")}<span>${vLabel(x)}</span></button>`).join("")}</div>` : ""}
+    ${card("head", "듣기", `${isBi() && arAudioReady() ? `<div class="set-sub">음성 언어</div><div class="seg" role="group" aria-label="음성 언어">${[["ar", "العربية"], ["ko", "한국어"]].map(([id, l]) => `<button type="button" data-pref="plLang" data-val="${id}" aria-pressed="${AL === id}" data-noi18n>${l}</button>`).join("")}</div>` : ""}${VV.list.length > 1 ? `<div class="set-sub">목소리</div><div class="vo-grid" role="group" aria-label="목소리">${VV.list.map((x) => `<button type="button" data-pref="${plVoiceKey(AL)}" data-val="${x}" aria-pressed="${x === VN}">${icon("head")}<span>${vLabel(x)}</span></button>`).join("")}</div>` : ""}
       ${row("gauge", "기본 빠르기", seg("plRate", String(Number(pref("plRate", "1")) || 1), [["0.8", "0.8"], ["1", "1.0"], ["1.2", "1.2"]], "기본 빠르기"))}
       ${row("mic", "따라 하기 쉼", seg("plGap", pref("plGap", "1"), PL_GAPS, "따라 하기 쉼"))}
       ${row("list", "다음 본문 이어 듣기", tgb("plCont", pref("plCont", "1") === "1", "1", "0", "다음 본문 이어 듣기"))}`, "본문 화면 위쪽 [듣기]")}
@@ -2862,46 +2888,52 @@ async function admAudioLoad(force) {
   const bs = await Promise.all(VOLS.map((v) => book(v).catch(() => null)));
   AU.total = bs.reduce((a, b) => a + ((b && b.stages) || []).reduce((x, st) => x + (st.count || 0), 0), 0);
 }
+// 2.8: 한국어 음성 / 아랍어 음성 — 같은 화면, 위의 언어 칸으로 바꿔 봄
+const AUF = { ko: { voice: "voice", voices: "voices", ready: "ready", vmap: "voices" }, ar: { voice: "arVoice", voices: "arVoices", ready: "arReady", vmap: "arVoices" } };
 function admAudio() {
+  const lang = AU.lang || "ko", F = AUF[lang], isArL = lang === "ar";
   const tests = (AU.samples || []).filter((x) => x.test).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const list = (AU.samples || []).filter((x) => !x.test).sort((a, b) => (a.gender || "").localeCompare(b.gender || "") || (a.short || "").localeCompare(b.short || ""));
-  const cfg = AU.cfg || {}, def = vShort(cfg.voice), L = (AU.log && AU.log.last) || null;
-  const offered = [...new Set([def, ...(cfg.voices || []).map(vShort)].filter(Boolean))], ready = cfg.ready || (def ? [def] : []);
+  const list = (AU.samples || []).filter((x) => !x.test && (x.lang || "ko") === lang).sort((a, b) => (a.gender || "").localeCompare(b.gender || "") || (a.short || "").localeCompare(b.short || ""));
+  const cfg = AU.cfg || {}, def = vShort(cfg[F.voice]), L = (AU.log && AU.log.last) || null;
+  const offered = [...new Set([def, ...(cfg[F.voices] || []).map(vShort)].filter(Boolean))], ready = cfg[F.ready] || (def && !isArL ? [def] : []);
   const vols = AU.vols || [], total = AU.total || 0;
-  const builtOf = (sh) => vols.reduce((a, v) => a + ((v && v.voices && v.voices[sh] && v.voices[sh].passages) || (sh === "Gacrux" && v && !v.voices && v.passages) || 0), 0);
-  const bytesOf = (sh) => vols.reduce((a, v) => a + ((v && v.voices && v.voices[sh] && v.voices[sh].bytes) || (sh === "Gacrux" && v && !v.voices && v.bytes) || 0), 0);
-  const allMB = [...new Set([...offered, ...vols.flatMap((v) => Object.keys((v && v.voices) || {}))])].reduce((a, sh) => a + bytesOf(sh), 0) * 1.37 / 1048576;
+  const vm = (v) => (v && v[F.vmap]) || null;
+  const builtOf = (sh) => vols.reduce((a, v) => a + ((vm(v) && vm(v)[sh] && vm(v)[sh].passages) || (!isArL && sh === "Gacrux" && v && !v.voices && v.passages) || 0), 0);
+  const bytesOfL = (sh, f) => vols.reduce((a, v) => a + ((v && v[f] && v[f][sh] && v[f][sh].bytes) || (f === "voices" && sh === "Gacrux" && v && !v.voices && v.bytes) || 0), 0);
+  const allMB = ["voices", "arVoices"].reduce((t, f) => t + [...new Set(vols.flatMap((v) => Object.keys((v && v[f]) || {})).concat(f === "voices" ? [vShort(cfg.voice)] : []))].reduce((a, sh) => a + bytesOfL(sh, f), 0), 0) * 1.37 / 1048576;
+  const langSeg = `<div class="seg au-lang" role="group" aria-label="음성 언어">${[["ko", "한국어 음성"], ["ar", "아랍어 음성 · العربية"]].map(([id, l]) => `<button type="button" data-adm="aulang" data-v="${id}" aria-pressed="${lang === id}">${l}</button>`).join("")}</div>`;
   const need = offered.filter((sh) => !ready.includes(sh));
   const gk = (g) => g === "FEMALE" ? "여성" : g === "MALE" ? "남성" : "";
   const rows = list.map((x) => {
-    const sh = x.short, on = offered.includes(sh), isDef = sh === def, b = builtOf(sh);
+    const sid = x.short, sh = vShort(x.voice) || x.short, on = offered.includes(sh), isDef = sh === def, b = builtOf(sh);
     const st = !on ? "" : ready.includes(sh) ? `<span class="au-st ok">${icon("check")}본문 ${total || b}개 준비됨</span>` : b ? `<span class="au-st">만드는 중 · ${b}/${total || "?"}</span>` : `<span class="au-st warn">아직 안 만듦</span>`;
     return `<div class="au-row${on ? " on" : ""}">
-      <button class="au-play" type="button" data-adm="auplay" data-v="${esc(sh)}" aria-label="${esc(x.label || "목소리")} 들어 보기" aria-pressed="${AU.playing === sh}">${icon(AU.playing === sh ? "pause" : "play", "i fill")}</button>
+      <button class="au-play" type="button" data-adm="auplay" data-v="${esc(sid)}" aria-label="${esc(x.label || "목소리")} 들어 보기" aria-pressed="${AU.playing === sid}">${icon(AU.playing === sid ? "pause" : "play", "i fill")}</button>
       <div class="au-name"><b>${esc(x.label || gk(x.gender) || "목소리")}${isDef ? ' <i class="gb">기본</i>' : ""}</b><small>${esc(sh)}${st ? " · " : ""}${st}</small></div>
       <div class="au-ctl">${on && !isDef && ready.includes(sh) ? `<button class="btn ghost small" type="button" data-adm="audef" data-v="${esc(x.voice)}">기본으로</button>` : ""}
-        <label class="tg" title="앱에 내놓기"><input type="checkbox" data-auoffer="${esc(x.voice)}" ${on ? "checked" : ""} ${isDef ? "disabled" : ""}><i aria-hidden="true"></i><span>${on ? "앱에" : "끔"}</span></label></div></div>`;
+        <label class="tg" title="앱에 내놓기"><input type="checkbox" data-auoffer="${esc(x.voice)}" ${on ? "checked" : ""} ${isDef && offered.length > 1 ? "disabled" : ""}><i aria-hidden="true"></i><span>${on ? "앱에" : "끔"}</span></label></div></div>`;
   }).join("");
-  return `<div class="audio-adm">
-    <section class="card-box"><div class="cb-h">${icon("head")}<b>본문 음성</b><em>저장 공간 약 ${Math.round(allMB)}MB / 1,024MB</em></div>
-      <p class="muted" style="margin:0">앱에 내놓은 목소리 <b>${offered.length}개</b> 중 <b>${offered.filter((sh) => ready.includes(sh)).length}개</b>를 지금 앱에서 고를 수 있어요. 각자 설정 → 듣기, 또는 듣기 막대에서 목소리를 바꿔요. 처음엔 <b>${esc(vLabel(def))}</b>(기본)으로 들려요.</p>
+  return `<div class="audio-adm">${langSeg}
+    <section class="card-box"><div class="cb-h">${icon("head")}<b>${isArL ? "아랍어" : "한국어"} 본문 음성</b><em>저장 공간(두 언어) 약 ${Math.round(allMB)}MB / 1,024MB</em></div>
+      ${isArL ? `<p class="muted" style="margin:0">반다이크 아랍어 본문을 구글 아랍어(표준 아랍어) 목소리로 읽어요. 앱이 '아랍어' 또는 '아랍어 + 한국어'일 때 들려요 (아랍어 + 한국어는 듣기 막대 · 설정에서 한국어 음성으로 바꿀 수 있어요). 목소리 하나에 약 22만 자 · 약 75MB.</p>` : ""}
+      ${offered.length ? `<p class="muted" style="margin:0">앱에 내놓은 목소리 <b>${offered.length}개</b> 중 <b>${offered.filter((sh) => ready.includes(sh)).length}개</b>를 지금 앱에서 고를 수 있어요. 각자 설정 → 듣기, 또는 듣기 막대에서 목소리를 바꿔요. 처음엔 <b>${esc(vLabel(def))}</b>(기본)으로 들려요.</p>` : `<p class="muted" style="margin:0">아직 앱에 내놓은 ${isArL ? "아랍어 " : ""}목소리가 없어요. 아래 시안을 ▶로 들어 보고 스위치를 켜 주세요 (처음 켠 목소리가 기본).</p>`}
       ${need.length ? `<p class="ok-box warn" style="margin:0"><b>만들어야 할 목소리 ${need.length}개: ${need.map(vLabel).join(", ")}</b>아래 '음성 만드는 순서' 2번을 실행하면 목소리 하나에 30~40분씩 걸려 만들어져요. 다 되면 앱에 저절로 나타나요.</p>` : ""}
-      ${L ? `<p class="muted" style="margin:0">마지막 만들기: ${ago(L.at)} · ${!L.ok ? `<span class="err">실패 — ${esc(L.error || "")}</span>` : L.mode === "build" ? `${L.running ? `만드는 중(${esc(vLabel(L.now || ""))}) · ` : ""}새로 ${L.made || 0}개 · 그대로 ${L.skipped || 0}개${L.chars ? ` · ${Math.round(L.chars / 1000)}천 자` : ""}` : `목소리 시안 ${(L.voices || []).length}개`}</p>` : ""}</section>
-    <section class="card-box"><div class="cb-h">${icon("list")}<b>끊어 읽기 (줄바꿈 = 호흡)</b><em>지금: ${esc(({ comma: "줄 끝 쉼표", short: "짧게 쉼", normal: "보통 쉼", long: "길게 쉼" })[cfg.pause || "comma"])}</em></div>
+      ${L ? `<p class="muted" style="margin:0">마지막 만들기${L.lang === "ar" ? "(아랍어)" : ""}: ${ago(L.at)} · ${!L.ok ? `<span class="err">실패 — ${esc(L.error || "")}</span>` : L.mode === "build" ? `${L.running ? `만드는 중(${esc(vLabel(L.now || ""))}) · ` : ""}새로 ${L.made || 0}개 · 그대로 ${L.skipped || 0}개${L.chars ? ` · ${Math.round(L.chars / 1000)}천 자` : ""}` : `목소리 시안 ${(L.voices || []).length}개`}</p>` : ""}</section>
+    ${isArL ? "" : `<section class="card-box"><div class="cb-h">${icon("list")}<b>끊어 읽기 (줄바꿈 = 호흡)</b><em>지금: ${esc(({ comma: "줄 끝 쉼표", short: "짧게 쉼", normal: "보통 쉼", long: "길게 쉼" })[cfg.pause || "comma"])}</em></div>
       <p class="muted" style="margin:0">책자의 줄바꿈마다 숨을 쉬듯 잠깐 쉬고, 한 문장으로 자연스럽게 이어 읽어요. ${tests.length ? `${esc((tests[0] && tests[0].ref) || "고린도전서 13:1-3")}을 들어 보고 고르세요.` : "아직 시험 음성이 없어요."}</p>
       ${tests.length ? `<div class="au-list">${tests.map((x) => { const on = (cfg.pause || "comma") === x.pause; return `<div class="au-row${on ? " on" : ""}">
         <button class="au-play" type="button" data-adm="auplay" data-v="${esc(x.short)}" aria-label="${esc(x.label)} 들어 보기" aria-pressed="${AU.playing === x.short}">${icon(AU.playing === x.short ? "pause" : "play", "i fill")}</button>
         <div class="au-name"><b>${esc(x.label)}</b><small>${esc(vLabel(vShort(x.voice)))}</small></div>
         <div class="au-ctl">${on ? `<span class="au-on">${icon("check")}고름</span>` : `<button class="btn ghost small" type="button" data-adm="aupause" data-v="${esc(x.pause)}">이 방식으로</button>`}</div></div>`; }).join("")}</div>
-      <p class="muted" style="margin:0">방식을 바꾸면 '음성 만드는 순서' 2번을 실행할 때 목소리마다 다시 만들어요 (목소리 하나에 약 15만 자 · 30~40분).</p>` : ""}</section>
+      <p class="muted" style="margin:0">방식을 바꾸면 '음성 만드는 순서' 2번을 실행할 때 목소리마다 다시 만들어요 (목소리 하나에 약 15만 자 · 30~40분). 아랍어 음성도 같은 쉼 방식을 써요.</p>` : ""}</section>`}
     <section class="card-box"><div class="cb-h">${icon("wave")}<b>목소리</b><em>최대 6개 · 하나에 약 75MB</em></div>
-      ${rows ? `<div class="au-list">${rows}</div>` : `<p class="muted">아직 목소리 시안이 없어요.</p>`}
-      <p class="muted" style="margin:0">▶로 ${esc((list[0] && list[0].ref) || "갈라디아서 2:20")}를 들어 보고, 스위치를 켜면 앱에 내놓아요. 끈 목소리의 음성은 다음 만들기 때 지워져요.</p></section>
+      ${rows ? `<div class="au-list">${rows}</div>` : `<p class="muted">아직 ${isArL ? "아랍어 " : ""}목소리 시안이 없어요.${isArL ? " GitHub → Actions → '말씀선포 음성 만들기' → mode <b>sample</b> · 언어 <b>ar</b> 로 실행하면 6개가 만들어져요." : ""}</p>`}
+      <p class="muted" style="margin:0">▶로 ${isArL ? "갈라디아서 2:20 (아랍어)" : esc((list[0] && list[0].ref) || "갈라디아서 2:20")}를 들어 보고, 스위치를 켜면 앱에 내놓아요. 끈 목소리의 음성은 다음 만들기 때 지워져요.</p></section>
     <div class="row-btns"><button class="btn ghost small" type="button" data-adm="aureload">${icon("refresh")}새로 읽기</button></div>
     <details class="howto"><summary>음성 만드는 순서</summary>
       <ol>
         <li>github.com/artist4rhythm-hub/amsong → Settings → Secrets and variables → Actions → <b>New repository secret</b> → 이름 <code>AMSONG_TTS_KEY</code>, 값에는 구글 클라우드 <b>amsong-tts</b> 프로젝트의 API 키 (한 번만 · 이미 했어요)</li>
-        <li>저장소 → <b>Actions</b> → 왼쪽 '<b>말씀선포 음성 만들기</b>' → <b>Run workflow</b> → mode <b>build</b> · 권 <b>1,2,3</b> → 앱에 내놓은 목소리 중 아직 없는 것만 만들어요(목소리 하나에 30~40분). 끈 목소리 음성은 이때 지워져요</li>
+        <li>저장소 → <b>Actions</b> → 왼쪽 '<b>말씀선포 음성 만들기</b>' → <b>Run workflow</b> → mode <b>build</b> · 언어 <b>all</b>(한국어 + 아랍어) 또는 <b>ar</b>(아랍어만) · 권 <b>1,2,3</b> → 앱에 내놓은 목소리 중 아직 없는 것만 만들어요(목소리 하나에 30~40분). 끈 목소리 음성은 이때 지워져요</li>
         <li>본문을 고쳐 다시 올린 뒤에도 같은 방법으로 실행하면 바뀐 본문만 새로 만들어요. 특정 본문만 다시 만들려면 '이 본문만' 칸에 본문 id(예: v1s1p6). (mode <b>sample</b> = 목소리 시안 6개만)</li>
       </ol>
       <p class="muted">음성은 구글 무료 한도(한 달 100만 자) 안에서 만들어요. 본문과 음성은 GitHub에 남지 않고 이 앱의 Firebase에만 저장돼요.</p></details>
@@ -2981,11 +3013,13 @@ function admWire(D) {
     if (k === "title" || k === "body") { const pv = f.closest(".al").querySelector(".al-prev span"); pv.innerHTML = `<b>${esc(a.title || "말씀선포")}</b>${esc((a.body || "").replace(/\{이름\}/g, S.user.name || "홍길동"))}`; }
   });
   document.querySelectorAll("[data-auoffer]").forEach((c) => c.addEventListener("change", async () => {
-    const cur = AU.cfg || {}, v = c.dataset.auoffer;
-    let voices = [...new Set([cur.voice, ...(cur.voices || [])].filter(Boolean))];
+    const F = AUF[AU.lang || "ko"], cur = AU.cfg || {}, v = c.dataset.auoffer;
+    let voices = [...new Set([cur[F.voice], ...(cur[F.voices] || [])].filter(Boolean))];
     if (c.checked) { if (voices.length >= 6) { c.checked = false; return toast("목소리는 6개까지 내놓을 수 있어요"); } voices.push(v); }
     else voices = voices.filter((x) => x !== v);
-    try { await B.setConfig("audio", { voices }); audit(c.checked ? "목소리 앱에 내놓음" : "목소리 앱에서 내림", vLabel(vShort(v))); AU.cfg = { ...cur, voices }; S.audioCfg = undefined;
+    const patch = { [F.voices]: voices };
+    if (AU.lang === "ar" && (!cur.arVoice || !voices.includes(cur.arVoice))) patch.arVoice = voices[0] || "";   // 아랍어: 처음 켠 목소리 = 기본
+    try { await B.setConfig("audio", patch); audit((AU.lang === "ar" ? "아랍어 " : "") + (c.checked ? "목소리 앱에 내놓음" : "목소리 앱에서 내림"), vLabel(vShort(v))); AU.cfg = { ...cur, ...patch }; S.audioCfg = undefined;
       toast(c.checked ? "앱에 내놓았어요 · GitHub에서 '음성 만들기'를 실행하면 만들어져요" : "앱에서 내렸어요 · 음성은 다음 만들기 때 지워져요"); viewAdmin(); }
     catch (e) { c.checked = !c.checked; toast("저장하지 못했어요"); }
   }));
@@ -3089,6 +3123,7 @@ async function admClick(t) {
       break;
     }
     case "aureload": await admAudioLoad(true); viewAdmin(); toast("새로 읽었어요"); break;
+    case "aulang": AU.lang = t.dataset.v; AU.playing = ""; if (AU.el) AU.el.pause(); viewAdmin(); break;
     case "auplay": {
       const x = (AU.samples || []).find((y) => y.short === t.dataset.v); if (!x) break;
       if (!AU.el) { AU.el = new Audio(); AU.el.addEventListener("ended", () => { AU.playing = ""; if (ADM.tab === "audio") viewAdmin(); }); }
@@ -3107,8 +3142,8 @@ async function admClick(t) {
       break;
     }
     case "auvoice": case "audef": {
-      const v = t.dataset.v, cur = AU.cfg || {}, voices = [...new Set([...(cur.voices || []), cur.voice, v].filter(Boolean))];
-      try { await B.setConfig("audio", { voice: v, voices }); audit("기본 목소리 정함", vLabel(vShort(v))); AU.cfg = { ...cur, voice: v, voices }; S.audioCfg = undefined; toast(vLabel(vShort(v)) + "을(를) 기본 목소리로 정했어요"); viewAdmin(); }
+      const F = AUF[AU.lang || "ko"], v = t.dataset.v, cur = AU.cfg || {}, voices = [...new Set([...(cur[F.voices] || []), cur[F.voice], v].filter(Boolean))];
+      try { await B.setConfig("audio", { [F.voice]: v, [F.voices]: voices }); audit((AU.lang === "ar" ? "아랍어 " : "") + "기본 목소리 정함", vLabel(vShort(v))); AU.cfg = { ...cur, [F.voice]: v, [F.voices]: voices }; S.audioCfg = undefined; toast(vLabel(vShort(v)) + "을(를) 기본 목소리로 정했어요"); viewAdmin(); }
       catch (e) { toast("저장하지 못했어요"); }
       break;
     }
@@ -3177,7 +3212,7 @@ document.addEventListener("click", async (e) => {
     if (t.dataset.pref === "lang") { S.stages = {}; if (PL.open) plClose(); if (isAr() && pref("mode", "read") === "rec") setPref("mode", "read"); applyLang(); }
     if (t.dataset.pref === "plRate") { PL.rate = Number(t.dataset.val) || 1; if (PL.audio) PL.audio.playbackRate = PL.rate; }
     if (t.dataset.pref === "plCont") PL.cont = t.dataset.val === "1";
-    if (t.dataset.pref === "plVoice" && PL.open && PL.idx) { const st = S.stages[PL.vol + "_" + PL.num], p = st && st.passages.find((x) => x.id === PL.pid); if (p) plLoad({ vol: PL.vol, num: PL.num, p, st, mode: PL.mode }, PL.i, PL.playing); } if (t.dataset.pref === "theme") { closeThemePop(); toast((THEMES.find((x) => x.id === t.dataset.val) || {}).label + "(으)로 바꿨어요"); } applyTheme(); return render(); }
+    if (/^(plVoice|plVoiceAr|plLang)$/.test(t.dataset.pref) && PL.open) { const st = S.stages[PL.vol + "_" + PL.num], p = st && st.passages.find((x) => x.id === PL.pid); if (p) plLoad({ vol: PL.vol, num: PL.num, p, st, mode: PL.mode }, PL.i, PL.playing); } if (t.dataset.pref === "theme") { closeThemePop(); toast((THEMES.find((x) => x.id === t.dataset.val) || {}).label + "(으)로 바꿨어요"); } applyTheme(); return render(); }
   switch (t.dataset.act) {
     case "signin":
       try { await B.signIn(); } catch (err) { toast("로그인하지 못했어요: " + (err.code || err.message)); }

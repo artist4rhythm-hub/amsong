@@ -1641,3 +1641,6 @@ html.ui-ar .verse .vn { text-align: center; font-size: 16px; font-weight: 700; p
 html.ui-ar .pg-line .vn { font-size: 12px; }
 html.ui-ar .pg-line { column-gap: 8px; }
 html.ui-ar .pg-line .vn, html.ui-ar .ob .pg-line .vn { text-align: center; font-size: 16px; font-weight: 700; padding-top: calc(var(--fs) * .55); }
+.gate-lang { display: flex; justify-content: center; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+.gate-lang button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.55); background: rgba(0,0,0,.18); color: #fff; cursor: pointer; font-family: 'Amiri', inherit; }
+.gate-lang button[aria-pressed="true"] { background: #fff; color: #1E3932; border-color: #fff; font-weight: 700; }

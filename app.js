@@ -442,6 +442,7 @@ function viewLogin() {
       </button>
       <span class="gate-note">구글 계정으로 들어온 뒤 이름을 적어 열람 요청을 보내 주세요</span>
       <a class="gate-link" href="#/install">홈 화면에 앱으로 설치하는 법 ›</a>
+      <div class="gate-lang" role="group" aria-label="언어" data-noi18n>${LANGS.map(([id, label]) => `<button type="button" data-pref="lang" data-val="${id}" aria-pressed="${id === langMode()}">${label}</button>`).join("")}</div>
     </div>
   </main>`;
 }
@@ -3285,9 +3286,10 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { 
 let rendering = 0;
 async function render() {
   const my = ++rendering;
-  if (location.hash.split("?")[0] === "#/install") { document.documentElement.classList.remove("sky-quiet"); return viewInstall(); }
-  if (!S.user) { document.documentElement.classList.remove("sky-quiet"); return viewLogin(); }
-  if (!S.allow && !S.admin) return viewPending();
+  const early = (f) => { f(); try { applyLang(); } catch (e) {} };
+  if (location.hash.split("?")[0] === "#/install") { document.documentElement.classList.remove("sky-quiet"); return early(viewInstall); }
+  if (!S.user) { document.documentElement.classList.remove("sky-quiet"); return early(viewLogin); }
+  if (!S.allow && !S.admin) return early(viewPending);
   const { parts, q } = parseHash();
   // 같은 화면을 다시 그릴 때는 스크롤 위치 유지, 다른 화면으로 가면 맨 위로
   const route = location.hash.split("?")[0];

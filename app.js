@@ -1,9 +1,10 @@
 // 말씀암송 선포구절 — 화면과 동작
 import * as B from "./backend.js";
+import { applyLang, isAr, langMode, LANGS, AD } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.6.1";
-const VERSION_DATE = "2026.11.19";
+const VERSION = "2.7.0";
+const VERSION_DATE = "2026.12.01";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
 const VOL_SHORT = { "1": "1권", "2": "2권", "3": "3권" };
@@ -69,6 +70,7 @@ const MODES = [
   { id: "say", label: "선포" },
   { id: "rec", label: "녹음 채점" }
 ];
+const modesNow = () => isAr() ? MODES.filter((m) => m.id !== "rec") : MODES;   // 아랍어 화면에서는 녹음 채점 숨김(나중에)
 const MODE_TAB = { read: "#2F5D4E", hide: "#28554A", say: "#1F4A44", rec: "#16302A" };
 const MARKS = ["miss", "skip", "hes"];
 // 가리는 방법 (고른 방법은 기기에 기억)
@@ -130,9 +132,11 @@ const ICON = {
   type: '<path d="M4 7V5h16v2M9 19h6M12 5v14"/>', star: '<path d="M12 3l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 16.6 6.7 19.5l1.1-6L3.4 9.3l6-.8z"/>',
   book: '<path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/>',
   gauge: '<path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/>', phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'
 };
-const icon = (n, cls = "i") => `<svg class="${cls}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+const DIR_ICONS = new Set(["back", "next", "prev", "skip", "chevr"]);   // 오른쪽→왼쪽 화면에서 좌우를 뒤집는 아이콘
+const icon = (n, cls = "i") => `<svg class="${cls}${DIR_ICONS.has(n) ? " dir" : ""}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
 
 function toast(msg) {
   const t = document.getElementById("toast");
@@ -202,7 +206,7 @@ function openThemePop() {
     <div class="tp" role="dialog" aria-label="화면 모드 고르기">
       <div class="tp-h"><b>화면 모드</b><button class="iconbtn" type="button" data-act="themeclose" aria-label="닫기">${icon("close")}</button></div>
       ${THEMES.map((t) => `<button class="tp-opt" type="button" data-pref="theme" data-val="${t.id}" aria-pressed="${t.id === cur}">
-        <span class="tp-sw" style="background:${t.desk}"><i style="background:${t.paper};color:${t.ink}">가</i></span>
+        <span class="tp-sw" style="background:${t.desk}"><i style="background:${t.paper};color:${t.ink}">${isAr() ? "أ" : "가"}</i></span>
         <span class="tp-tx"><b>${t.label}</b><small>${t.desc}</small></span>${t.id === cur ? icon("check", "i tp-ck") : ""}</button>`).join("")}
     </div>`;
   document.body.appendChild(el);
@@ -217,12 +221,32 @@ async function book(vol) {
   }
   return S.books[vol];
 }
+// 아랍어 본문 (2.7): 반다이크 번역(1865, 저작권 없음)을 앱 파일 ar/ar{권}.json 에 담아 둠 · 처음 쓸 때 받아 기기에 보관
+const AR = {};
+async function arData(vol) {
+  if (!(vol in AR)) { try { const r = await fetch(`ar/ar${vol}.json`); AR[vol] = r.ok ? (await r.json()).p : null; } catch (e) { AR[vol] = null; } }
+  return AR[vol];
+}
+// 언어에 맞춘 단계: 아랍어면 본문 주소 · 줄을 아랍어로, '아랍어 + 한국어'면 한국어 줄을 작게 아래에
+function localize(raw, a) {
+  const mode = langMode();
+  if (!raw || mode === "ko" || !a) return raw;
+  return { ...raw, passages: (raw.passages || []).map((p) => {
+    const x = a[p.id]; if (!x) return p;
+    return { ...p, ref: x.r, refKo: p.ref, lead: mode === "arko" ? p.lead : [], after: mode === "arko" ? p.after : [], topic: mode === "arko" ? p.topic : "", note: mode === "arko" ? p.note : "",
+      verses: (p.verses || []).map((v) => { const al = x.v[String(v.n)]; return al ? { ...v, lines: al, gloss: mode === "arko" ? v.lines : [] } : v; }) };
+  }) };
+}
+S.stagesRaw = {};
 async function stage(vol, num) {
   const k = vol + "_" + num;
   if (!S.stages[k]) {
-    const st = await B.getStage(vol, num);
-    if (st) { st.label = fixName(st.label); (st.passages || []).forEach((p) => { p.group = fixGroup(p.group); }); }
-    S.stages[k] = st;
+    if (!S.stagesRaw[k]) {
+      const st = await B.getStage(vol, num);
+      if (st) { st.label = fixName(st.label); (st.passages || []).forEach((p) => { p.group = fixGroup(p.group); }); }
+      S.stagesRaw[k] = st;
+    }
+    S.stages[k] = localize(S.stagesRaw[k], isAr() ? await arData(String(vol)) : null);
   }
   return S.stages[k];
 }
@@ -1402,6 +1426,7 @@ function memoHtml(p, vi, nt) {
 
 // 형광펜 도구 줄 (읽기에서만)
 function penBar() {
+  if (isAr()) return "";
   if (!PEN.on) return `<div class="pen-row"><button type="button" class="pen-open" data-act="pen">${icon("pen")}<span>형광펜 · 밑줄 · 메모</span></button></div>`;
   const kind = PEN.tool.split(":")[0];
   const sw = (k, c, label) => `<button type="button" class="sw sw-${k} c-${c}" data-tool="${k}:${c}" aria-pressed="${PEN.tool === k + ":" + c}" aria-label="${k === "hl" ? "형광펜" : "밑줄"} ${label}"><i></i></button>`;
@@ -1418,7 +1443,15 @@ function penBar() {
   </div><p class="pb-hint">${hint}</p>`;
 }
 
+// 아랍어: 글자 + 모음 부호를 한 덩어리로 셈 · 첫 글자는 이어지는 모양(ZWJ)으로 보여 줌
+const AR_RX = /[\u0600-\u06FF]/;
+const arUnits = (w) => w.match(/[^\u064B-\u065F\u0670\u06D6-\u06ED][\u064B-\u065F\u0670\u06D6-\u06ED]*/g) || [w];
 function maskWord(w, how) {
+  if (AR_RX.test(w)) {
+    const u = arUnits(w);
+    if (how === "all") return `<span class="blk" style="width:${Math.max(1, u.length) * 0.5}em"></span>`;
+    return esc(u[0]) + (u.length > 1 ? "\u200D" : "") + `<span class="mk">${"○".repeat(Math.max(0, u.length - 1))}</span>`;
+  }
   if (how === "all") return `<span class="blk" style="width:${Math.max(1, w.length) * 0.92}em"></span>`;
   return esc(w[0]) + `<span class="mk">${"○".repeat(Math.max(0, w.length - 1))}</span>`;
 }
@@ -1431,7 +1464,7 @@ function hideLine(p, weak, v, vi, li, pfx = "") {
   const ws = words(l).map((w, wi) => {
     const k = `${vi}-${li}-${wi}`;
     // 절 첫 글자: 그 절의 맨 첫 글자 하나만 보이고 나머지는 모두 가림
-    if (how === "verse") return li === 0 && wi === 0 ? esc(w[0]) + (w.length > 1 ? maskWord(w.slice(1), "all") : "") : maskWord(w, "all");
+    if (how === "verse") { const u = AR_RX.test(w) ? arUnits(w) : [...w]; return li === 0 && wi === 0 ? esc(u[0]) + (u.length > 1 ? maskWord(u.slice(1).join(""), "all") : "") : maskWord(w, "all"); }
     if (how === "weak") return weak.has(k) ? maskWord(w, "first") : esc(w);
     return maskWord(w, how);
   }).join(" ");
@@ -1467,6 +1500,7 @@ function versesGrade(p, marks) {
 
 async function viewPassage(vol, num, no, q) {
   if (!canVol(vol)) return go("#/");
+  if (isAr() && q && q.m === "rec") { location.replace(`#/p/${vol}/${num}/${no}?m=read`); return; }
   const rid = rendering;
   const [b, st] = await Promise.all([book(vol), stage(vol, num)]);
   if (rid !== rendering) return; // 그새 다른 화면으로 갔으면 그리지 않음
@@ -1515,7 +1549,7 @@ async function viewPassage(vol, num, no, q) {
   const isWide = wide();
   const sheet = `<article class="sheet">${headHtml(st, p)}${body}${side}${statLine}</article>`;
   // 보기 방식: 종이 위에 꽂힌 책갈피 색인
-  const modes = `<nav class="tabs-top mode-tabs" aria-label="보기 방식">${MODES.map((x) =>
+  const modes = `<nav class="tabs-top mode-tabs" aria-label="보기 방식">${modesNow().map((x) =>
     `<a class="btab" data-nav="replace" href="#/p/${vol}/${num}/${p.no}?m=${x.id}" style="--tabc:${MODE_TAB[x.id]}" ${x.id === mode ? 'aria-current="page"' : ""}>${x.id === "rec" ? '<span class="dot"></span>' : ""}<b>${x.label}</b></a>`).join("")}</nav>`;
   // 넓은 화면 · 읽기와 가리기: 책처럼 두 쪽에 나눠 넘겨 보기
   if (isWide && (mode === "read" || mode === "hide")) { viewBookSpread({ vol, num, b, st, p, mode, v, nb, modes }); return; }
@@ -1948,7 +1982,7 @@ function plDraw() {
     : PL.state === "gap" ? `따라 해 보세요 · ${vn}절` : PL.state === "done" ? "다 들었어요" : PL.i === 0 ? "본문 주소" : `${vn}절${PL.playing ? " 듣는 중" : ""}`;
   bar.className = "pl" + (PL.mini ? " mini" : top ? " top" : "") + (PL.state === "gap" ? " gap" : "");
   if (PL.mini) {
-    bar.innerHTML = `${playBtn}<span class="pl-mini-t">${PL.i > 0 ? vn + "절" : "듣기"}</span>
+    bar.innerHTML = `${playBtn}<span class="pl-mini-t">${PL.i > 0 ? (isAr() ? "الآية " + AD(vn) : vn + "절") : "듣기"}</span>
       <button class="pl-ic" type="button" data-pl="expand" aria-label="듣기 막대 펼치기">${icon("chevu")}</button>`;
     return;
   }
@@ -2028,7 +2062,7 @@ document.addEventListener("change", (e) => {
   if (p) plLoad({ vol: PL.vol, num: PL.num, p, st, mode: PL.mode }, PL.i, PL.playing || PL.state === "load" || PL.state === "gap");
   toast(vLabel(sel.value) + " 목소리로 들어요");
 });
-const plBtn = () => `<button class="pl-open" type="button" data-pl="toggle" aria-pressed="${PL.open}" aria-label="듣기">${icon("head")}<span>듣기</span></button>`;
+const plBtn = () => langMode() === "ar" ? "" : `<button class="pl-open" type="button" data-pl="toggle" aria-pressed="${PL.open}" aria-label="듣기">${icon("head")}<span>듣기</span></button>`;
 
 // ───────── 녹음 · 채점
 function recBody(p, v, m) { const r = recParts(p, v, m); return r.panel + r.verses + r.foot; }
@@ -2222,18 +2256,19 @@ async function viewSettings() {
   $app.innerHTML = deskPage(topBar("<b>설정</b>", "#/"), tome(`
     <div class="page-h"><span class="kicker">설정</span><h1>나에게 맞게</h1></div>
     <div class="set-cards">
+    ${card("globe", isAr() ? "اللغة · Language" : "언어 · Language", `<div class="lang-grid" role="group" aria-label="언어">${LANGS.map(([id, label, sub]) => `<button type="button" data-pref="lang" data-val="${id}" aria-pressed="${id === langMode()}" data-noi18n><b>${label}</b><small>${sub}</small></button>`).join("")}</div>`)}
     ${card("sun", "화면 모드", `<div class="th-grid">${THEMES.map((t) => `<button class="th-opt" type="button" data-pref="theme" data-val="${t.id}" aria-pressed="${t.id === theme}" title="${esc(t.desc)}">
-        <span class="th-sw" style="background:${t.desk}"><i style="background:${t.paper};color:${t.ink}">가</i></span><span>${t.label}</span></button>`).join("")}</div>
+        <span class="th-sw" style="background:${t.desk}"><i style="background:${t.paper};color:${t.ink}">${isAr() ? "أ" : "가"}</i></span><span>${t.label}</span></button>`).join("")}</div>
       <p class="muted">기기마다 따로 기억해요 · 위쪽 반달 단추로도 바로 바꿀 수 있어요.</p>`, esc((THEMES.find((t) => t.id === theme) || {}).desc || ""))}
-    ${card("type", "본문 글자 크기", `<div class="seg fs-seg" role="group" aria-label="본문 글자 크기">${SIZES.map(([v]) => `<button type="button" data-pref="size" data-val="${v}" aria-pressed="${v === size}" aria-label="${SIZE_SHORT[v] || v}"><span style="font-size:${Math.round(20 * Number(v))}px">가</span></button>`).join("")}</div>
-      <div class="size-demo paperink"><span class="ln">태초에 하나님이 천지를 창조하시니라</span></div>`, `${SIZE_SHORT[size] || ""} · 기기마다 따로`)}
+    ${card("type", "본문 글자 크기", `<div class="seg fs-seg" role="group" aria-label="본문 글자 크기">${SIZES.map(([v]) => `<button type="button" data-pref="size" data-val="${v}" aria-pressed="${v === size}" aria-label="${SIZE_SHORT[v] || v}"><span style="font-size:${Math.round(20 * Number(v))}px">${isAr() ? "أ" : "가"}</span></button>`).join("")}</div>
+      <div class="size-demo paperink"${isAr() ? ' dir="rtl" data-noi18n' : ""}><span class="ln">${isAr() ? "فِي ٱلْبَدْءِ خَلَقَ ٱللهُ ٱلسَّمَاوَاتِ وَٱلْأَرْضَ." : "태초에 하나님이 천지를 창조하시니라"}</span></div>`, `${SIZE_SHORT[size] || ""} · 기기마다 따로`)}
     ${card("head", "듣기", `${VV.list.length > 1 ? `<div class="set-sub">목소리</div><div class="vo-grid" role="group" aria-label="목소리">${VV.list.map((x) => `<button type="button" data-pref="plVoice" data-val="${x}" aria-pressed="${x === VN}">${icon("head")}<span>${vLabel(x)}</span></button>`).join("")}</div>` : ""}
       ${row("gauge", "기본 빠르기", seg("plRate", String(Number(pref("plRate", "1")) || 1), [["0.8", "0.8"], ["1", "1.0"], ["1.2", "1.2"]], "기본 빠르기"))}
       ${row("mic", "따라 하기 쉼", seg("plGap", pref("plGap", "1"), PL_GAPS, "따라 하기 쉼"))}
       ${row("list", "다음 본문 이어 듣기", tgb("plCont", pref("plCont", "1") === "1", "1", "0", "다음 본문 이어 듣기"))}`, "본문 화면 위쪽 [듣기]")}
     ${card("sliders", "보기", `${row("star", "별빛 배경", tgb("stars", pref("stars", "on") !== "off", "on", "off", "별빛 배경"))}
       <p class="muted sub-note">오래된 폰에서 느리면 꺼 주세요.</p>
-      <div class="set-sub">본문을 열 때 기본 방식</div>${seg("mode", mode, MODES.map((m) => [m.id, m.label]), "본문을 열 때 기본 방식")}`)}
+      <div class="set-sub">본문을 열 때 기본 방식</div>${seg("mode", mode, modesNow().map((m) => [m.id, m.label]), "본문을 열 때 기본 방식")}`)}
     ${card("bell", "아침 알림 받기", pushBody)}
     ${card("phone", "앱 · 계정", `${row("dl", E.app ? "앱으로 열려 있어요" : "홈 화면에 앱으로 설치", `<a class="btn ghost small" href="#/install">설치 안내</a>`)}
       ${row("users", esc(S.user.email), `<button class="btn ghost small" type="button" data-act="signout">나가기</button>`)}`)}
@@ -3098,6 +3133,7 @@ document.addEventListener("click", async (e) => {
     return render();
   }
   if (t.dataset.pref) { setPref(t.dataset.pref, t.dataset.val);
+    if (t.dataset.pref === "lang") { S.stages = {}; if (PL.open) plClose(); if (isAr() && pref("mode", "read") === "rec") setPref("mode", "read"); applyLang(); }
     if (t.dataset.pref === "plRate") { PL.rate = Number(t.dataset.val) || 1; if (PL.audio) PL.audio.playbackRate = PL.rate; }
     if (t.dataset.pref === "plCont") PL.cont = t.dataset.val === "1";
     if (t.dataset.pref === "plVoice" && PL.open && PL.idx) { const st = S.stages[PL.vol + "_" + PL.num], p = st && st.passages.find((x) => x.id === PL.pid); if (p) plLoad({ vol: PL.vol, num: PL.num, p, st, mode: PL.mode }, PL.i, PL.playing); } if (t.dataset.pref === "theme") { closeThemePop(); toast((THEMES.find((x) => x.id === t.dataset.val) || {}).label + "(으)로 바꿨어요"); } applyTheme(); return render(); }
@@ -3208,18 +3244,19 @@ document.addEventListener("touchmove", (e) => {
     SW.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
   }
   if (SW.axis !== "x") return;
-  const dir = dx < 0 ? 1 : -1, label = swTarget(dir);
+  const rtl = document.documentElement.dir === "rtl";
+  const dir = (dx < 0 ? 1 : -1) * (rtl ? -1 : 1), label = swTarget(dir);
   const c = swCue();
   if (!label) { c.className = ""; return; }
-  c.textContent = (dir > 0 ? "" : "‹ ") + label + (dir > 0 ? " ›" : "");
-  c.className = "on " + (dir > 0 ? "r" : "l") + (Math.abs(dx) >= 56 ? " go" : "");
+  c.textContent = (dx < 0 ? "" : "‹ ") + label + (dx < 0 ? " ›" : "");
+  c.className = "on " + (dx < 0 ? "r" : "l") + (Math.abs(dx) >= 56 ? " go" : "");
 }, { passive: true });
 document.addEventListener("touchend", (e) => {
   if (SW.x === null) return;
   const dx = e.changedTouches[0].clientX - SW.x, axis = SW.axis;
   SW.x = null; SW.axis = null; swHide();
   if (axis !== "x" || Math.abs(dx) < 56) return;
-  const dir = dx < 0 ? 1 : -1;
+  const dir = (dx < 0 ? 1 : -1) * (document.documentElement.dir === "rtl" ? -1 : 1);
   if (!swTarget(dir)) return;
   const h = location.hash.replace(/^#\/?/, "");
   if (/^b\//.test(h) && !spreadMode()) { libTurn(() => { LIB.pg += dir; setPref("libPg", String(LIB.pg)); }); return; }
@@ -3293,6 +3330,7 @@ async function render() {
   if (nl && S._keepL != null) nl.scrollTop = S._keepL;
   if (nr && keepR != null) nr.scrollTop = keepR;
   try { plAfterRender(); } catch (e) { console.error(e); }
+  try { applyLang(); } catch (e) { console.error(e); }
 }
 
 // ───────── 시작

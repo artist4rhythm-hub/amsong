@@ -1,9 +1,9 @@
 // 말씀암송 선포구절 — 화면과 동작
 import * as B from "./backend.js";
-import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi } from "./i18n.js";
+import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi, rtlNow } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.7.1";
+const VERSION = "2.7.2";
 const VERSION_DATE = "2026.12.01";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
@@ -45,16 +45,20 @@ let coverSeq = 0;
 // 표지 한 장 (SVG 하나라 크기를 바꿔도 모양이 그대로). 559 × 793 = 책자 앞표지 148 × 210mm 비율
 function coverSvg(vol) {
   const id = "cvsky" + (++coverSeq);
-  return `<svg class="cvsvg" viewBox="0 0 559 793" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  // 2.7.2: 오른쪽→왼쪽 화면에서도 표지 글자 자리는 그대로(direction=ltr) · 아랍어 화면이면 아랍어 제목
+  const arT = isAr() && rtlNow();
+  const t1 = arT ? "آيات للحفظ" : "말씀암송", t2 = arT ? "والإعلان" : "선포구절", badge = arT ? "الجزء " + AD(vol) : `제${esc(vol)}권`;
+  const fam = arT ? "'Amiri', serif" : "'AmsongCover', 'MaruBuri', sans-serif";
+  return `<svg class="cvsvg" viewBox="0 0 559 793" preserveAspectRatio="xMidYMid slice" aria-hidden="true" direction="ltr" data-noi18n>
     <rect width="559" height="793" fill="#E9EFEA"/>
     <image href="img/cover${esc(vol)}.jpg" x="0" y="0" width="559" height="793" preserveAspectRatio="xMidYMax slice"/>
     <image href="icons/crest.png" x="42" y="42" width="49" height="50"/>
-    <g font-family="'AmsongCover', 'MaruBuri', sans-serif" font-weight="700" fill="#1E3932" text-anchor="end">
-      <text x="517" y="185" font-size="48" letter-spacing="-1.4">말씀암송</text>
-      <text x="517" y="238" font-size="48" letter-spacing="-1.4">선포구절</text>
+    <g font-family="${fam}" font-weight="700" fill="#1E3932" text-anchor="end">
+      <text x="517" y="185" font-size="${arT ? 52 : 48}" letter-spacing="${arT ? 0 : -1.4}">${t1}</text>
+      <text x="517" y="${arT ? 245 : 238}" font-size="${arT ? 52 : 48}" letter-spacing="${arT ? 0 : -1.4}">${t2}</text>
     </g>
-    <rect x="447" y="259" width="70" height="25" rx="2" fill="#00704A"/>
-    <text x="482" y="277" font-family="'AmsongCover', 'MaruBuri', sans-serif" font-weight="700" font-size="15" fill="#FFFFFF" text-anchor="middle">제${esc(vol)}권</text>
+    <rect x="${arT ? 437 : 447}" y="259" width="${arT ? 80 : 70}" height="25" rx="2" fill="#00704A"/>
+    <text x="${arT ? 477 : 482}" y="277" font-family="${fam}" font-weight="700" font-size="15" fill="#FFFFFF" text-anchor="middle">${badge}</text>
   </svg>`;
 }
 // 진도 동그라미

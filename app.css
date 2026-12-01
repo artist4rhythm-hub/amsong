@@ -1672,3 +1672,6 @@ html.lay-ko .ptitle { unicode-bidi: plaintext; }
 .lay-ico.ar span { margin-left: auto; }
 .th-grid .bi { display: block; text-align: center; } .th-grid .bi .bi2 { font-size: .8em; }
 @media (max-width: 640px) { header.top .bi .bi2, .pl-open .bi .bi2 { display: none; } }
+/* 오른쪽→왼쪽: 줄 첫머리 내어쓰기를 오른쪽에서 (넘침 막기) · 한국어 배치의 아랍어 줄은 내어쓰기 없이 */
+html[dir="rtl"] .lines .ln, html[dir="rtl"] .breath .ln, html[dir="rtl"] .plain-lines .ln { padding-left: 0; padding-right: 1.1em; }
+html.lay-ko .lines .ln, html.lay-ko .breath .ln { padding-left: 0; padding-right: 0; text-indent: 0; }

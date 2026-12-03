@@ -3,8 +3,8 @@ import * as B from "./backend.js";
 import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi, rtlNow } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.8.0";
-const VERSION_DATE = "2026.12.01";
+const VERSION = "2.8.1";
+const VERSION_DATE = "2026.12.03";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
 const VOL_SHORT = { "1": "1권", "2": "2권", "3": "3권" };

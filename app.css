@@ -1309,10 +1309,10 @@ html.sky-quiet #sky .sh { opacity: 0; }
 .endmark::before, .endmark::after { content: ''; flex: 1; border-top: 1px solid var(--goldline); }
 .endmark span::before { content: '— '; color: var(--goldline); }
 .testi { font-size: calc(var(--fs, 18px) * .92); line-height: 1.85; }
-.testi .t-intro { padding: 12px 14px; border-radius: 6px; background: var(--note); color: var(--noteink); border: 1px solid var(--line); margin: 4px 0 18px; font-size: .94em; }
+.testi .t-intro { padding: 12px 14px; border-radius: 6px; background: var(--note); color: var(--noteink); border: 1px solid var(--line); margin: 4px 0 18px; font-size: .94em; text-align: justify; word-break: normal; line-break: strict; text-wrap: pretty; }
 .testi .t-h { margin: 26px 0 10px; padding-left: 10px; border-left: 3px solid var(--goldline); font-size: 1.05em; font-weight: 700; color: var(--pri); line-height: 1.45; }
-.testi .t-p { margin: 0 0 12px; word-break: keep-all; }
-.testi .t-q { margin: 6px 0 14px; padding: 6px 0 6px 13px; border-left: 3px solid var(--acc); color: var(--pri); font-weight: 600; word-break: keep-all; }
+.testi .t-p { margin: 0 0 12px; text-align: justify; word-break: normal; line-break: strict; text-wrap: pretty; }
+.testi .t-q { margin: 6px 0 14px; padding: 6px 0 6px 13px; border-left: 3px solid var(--acc); color: var(--pri); font-weight: 600; text-align: justify; word-break: normal; line-break: strict; text-wrap: pretty; }
 .testi .t-qr { display: block; font-size: 12px; font-weight: 700; color: var(--acc); letter-spacing: .04em; margin-bottom: 2px; }
 .testi .qv { font-size: 10px; font-weight: 700; color: var(--acc); margin: 0 2px 0 3px; }
 .testi .t-q u { text-decoration-color: var(--goldline); text-underline-offset: 3px; }

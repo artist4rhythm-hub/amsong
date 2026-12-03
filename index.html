@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- v2.8.2 (2026-12-03): 관제탑 접속 통계를 설정 › «앱 · 계정» 칸으로 옮김(관제탑 주인에게만 보임), 떠 있는 단추 숨김(data-menu) -->
 <html lang="ko" data-theme="cream">
 <head>
 <meta charset="utf-8">
@@ -31,6 +32,11 @@
     } catch (e) {}
   })();
 </script>
+<style id="hc-menu-css">/* 관제탑 접속 통계 자리 (2026-12-03): 관제탑 주인에게만 보임 · 인쇄 때 숨김 · 글자 줄바꿈 안 함 */
+html:not(.hc-owner) [data-hc-menu],html:not(.hc-owner) .hc-only{display:none!important}
+[data-hc-menu]{white-space:nowrap}
+@media print{[data-hc-menu],.hc-only{display:none!important}}
+</style>
 </head>
 <body>
 <div id="sky" aria-hidden="true"></div>
@@ -39,6 +45,6 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="app.js"></script>
-<script src="https://artist4rhythm-hub.github.io/hyunwoo-control/connect.js" data-app="amsong" defer></script>
+<script src="https://artist4rhythm-hub.github.io/hyunwoo-control/connect.js" data-app="amsong" data-menu defer></script>
 </body>
 </html>

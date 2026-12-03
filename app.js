@@ -1,9 +1,10 @@
+/* v2.8.2 (2026-12-03): 관제탑 접속 통계를 설정 › «앱 · 계정» 칸으로 옮김(관제탑 주인에게만 보임), 떠 있는 단추 숨김(data-menu) */
 // 말씀암송 선포구절 — 화면과 동작
 import * as B from "./backend.js";
 import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi, rtlNow } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.8.1";
+const VERSION = "2.8.2";
 const VERSION_DATE = "2026.12.03";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
@@ -2303,7 +2304,8 @@ async function viewSettings() {
       <div class="set-sub">본문을 열 때 기본 방식</div>${seg("mode", mode, modesNow().map((m) => [m.id, m.label]), "본문을 열 때 기본 방식")}`)}
     ${card("bell", "아침 알림 받기", pushBody)}
     ${card("phone", "앱 · 계정", `${row("dl", E.app ? "앱으로 열려 있어요" : "홈 화면에 앱으로 설치", `<a class="btn ghost small" href="#/install">설치 안내</a>`)}
-      ${row("users", esc(S.user.email), `<button class="btn ghost small" type="button" data-act="signout">나가기</button>`)}`)}
+      ${row("users", esc(S.user.email), `<button class="btn ghost small" type="button" data-act="signout">나가기</button>`)}
+      <div class="hc-only">${row("sliders", "접속 통계 (관제탑)", `<button class="btn ghost small" type="button" data-hc-menu>열기</button>`)}</div>`)}
     </div>
     <p class="muted colo">말씀암송 선포구절 · 다니엘 아마츠 · ${VERSION}</p>`));
 }

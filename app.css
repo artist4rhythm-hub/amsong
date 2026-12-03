@@ -1307,7 +1307,6 @@ html.sky-quiet #sky .sh { opacity: 0; }
 .pnote-box.say::before { content: '선포'; display: block; font-size: 11px; letter-spacing: .3em; font-weight: 700; color: var(--acc); margin-bottom: 3px; font-style: normal; }
 .endmark { margin-top: 22px; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: var(--pri); letter-spacing: .16em; }
 .endmark::before, .endmark::after { content: ''; flex: 1; border-top: 1px solid var(--goldline); }
-.endmark span::before { content: '— '; color: var(--goldline); }
 .testi { font-size: calc(var(--fs, 18px) * .92); line-height: 1.85; }
 .testi .t-intro { padding: 12px 14px; border-radius: 6px; background: var(--note); color: var(--noteink); border: 1px solid var(--line); margin: 4px 0 18px; font-size: .94em; text-align: justify; word-break: normal; line-break: strict; text-wrap: pretty; }
 .testi .t-h { margin: 26px 0 10px; padding-left: 10px; border-left: 3px solid var(--goldline); font-size: 1.05em; font-weight: 700; color: var(--pri); line-height: 1.45; }

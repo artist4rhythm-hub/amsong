@@ -1,11 +1,11 @@
-/* v2.8.2 (2026-12-03): 관제탑 접속 통계를 설정 › «앱 · 계정» 칸으로 옮김(관제탑 주인에게만 보임), 떠 있는 단추 숨김(data-menu) */
+/* v2.9.0 (2026-12-06): 표지 13안 «글자만» — 권마다 종이색 · 잉크색, 책 안은 그 권의 색(1권 녹색 · 2권 남색 · 3권 와인색), 첫 화면은 책 세 권(그림 없음), 점검 고침 */
 // 말씀암송 선포구절 — 화면과 동작
 import * as B from "./backend.js";
 import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi, rtlNow } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.8.2";
-const VERSION_DATE = "2026.12.03";
+const VERSION = "2.9.0";
+const VERSION_DATE = "2026.12.06";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
 const VOL_SHORT = { "1": "1권", "2": "2권", "3": "3권" };
@@ -15,51 +15,33 @@ const fixName = (s) => String(s || "")
   .replace(/^(?:주니어|말씀 선포)\s*(\d+)권?/, "제$1권").replace(/주니어\s*/g, "").replace(/Junior\s*/gi, "");
 // 소제목 숫자 빼기 (예전에 올린 본문: "성막 · 1. 문" → "성막 · 문")
 const fixGroup = (g) => g ? String(g).replace(/·\s*\d+\.\s*/, "· ") : g;
-const VOL_COVER = {
-  "1": "linear-gradient(180deg,#E6F0EB 0 48%,#BFD6CB 48% 62%,#86B09E 62% 76%,#4A876F 76% 88%,#1E3932 88%)",
-  "2": "linear-gradient(180deg,#DCE8E3 0 44%,#B9CEC5 44% 60%,#7FA898 60% 74%,#006241 74% 88%,#16302A 88%)",
-  "3": "linear-gradient(180deg,#E3EEE9 0 40%,#C3D8CE 40% 56%,#8DB4A3 56% 70%,#4F8A73 70% 84%,#1E3932 84%)"
-};
-const VOL_TAB = { "1": "#2F5D4E", "2": "#1F4A44", "3": "#16302A" };
-// 책자 표지 그대로 (능선 다섯 겹 · 문장 · 제목 · 권 표시) — 책자 표지 파일과 같은 식으로 그림
-const RIDGE = {
-  "1": [[0.0209, 0.0623, 0.1848, 2.0199, 2.0221, 4.367], [0.0208, 0.0544, 0.1524, 2.0777, 1.0558, 3.9803], [0.0281, 0.0676, 0.1708, 2.1265, 2.7312, 0.9083], [0.0251, 0.0519, 0.1433, 6.1787, 2.1441, 6.166], [0.0231, 0.0704, 0.1702, 1.1257, 4.4912, 1.6302]],
-  "2": [[0.0287, 0.0469, 0.1977, 1.5001, 2.9279, 5.6559], [0.0184, 0.0603, 0.1329, 6.0553, 6.2073, 1.0817], [0.0142, 0.0589, 0.1615, 4.8844, 2.1593, 3.7176], [0.0149, 0.0485, 0.1263, 3.4385, 3.5455, 3.8871], [0.0288, 0.0523, 0.1474, 2.9173, 5.9598, 1.9366]],
-  "3": [[0.02, 0.0518, 0.1928, 3.0511, 0.5484, 4.7247], [0.0134, 0.0481, 0.1259, 3.9577, 5.308, 3.8505], [0.016, 0.0738, 0.1897, 2.0673, 1.7247, 4.2447], [0.0295, 0.0765, 0.1901, 4.5096, 1.4351, 3.8615], [0.0197, 0.0655, 0.159, 1.2982, 5.6566, 0.226]]
-};
-const RIDGE_C = { "1": "#00704A", "2": "#006241", "3": "#1E3932" };
-const ridgePaths = {};
-function ridgeOf(vol) {
-  if (ridgePaths[vol]) return ridgePaths[vol];
-  const W = 154, H = 216, cols = ["#BFD6CB", "#86B09E", "#4A876F", RIDGE_C[vol] || "#00704A", "#1E3932"];
-  return (ridgePaths[vol] = (RIDGE[vol] || RIDGE["1"]).map((p, i) => {
-    const base = H * (0.56 + 0.1 * i), amp = H * (0.2 - 0.035 * i), pts = [];
-    for (let j = 0; j <= 60; j++) {
-      const x = W * j / 60;
-      const y = base - amp * (0.55 + 0.3 * Math.sin(x * p[0] + p[3]) + 0.12 * Math.sin(x * p[1] + p[4]) + 0.04 * Math.sin(x * p[2] + p[5]));
-      pts.push(x.toFixed(1) + "," + y.toFixed(1));
-    }
-    return `<path d="M${pts.join(" L")} L${W},${H} L0,${H} Z" fill="${cols[i]}"/>`;
-  }).join(""));
-}
-let coverSeq = 0;
+const VOL_TAB = { "1": "#2F5D4E", "2": "#2F4D7C", "3": "#6E2E2A" };   // 2.9.0: 색인도 권마다 표지 잉크색
+// 2.9.0 — 표지 13안 «글자만»: 권마다 종이색 · 잉크색 (책자 표지와 같은 색 · 같은 자리)
+const VOL_PAPER = { "1": "#E3E8DF", "2": "#E1E5EB", "3": "#ECE2DB" };
+const VOL_INK = { "1": "#1E3932", "2": "#1F3557", "3": "#5A2320" };
+const VOL_SPINE = { "1": "#CDD4C8", "2": "#CAD0D9", "3": "#D9CCC3" };
+const VOL_STG = { "1": "1–4단계", "2": "5–10단계", "3": "11–16단계 · 성벽기도" };
 // 표지 한 장 (SVG 하나라 크기를 바꿔도 모양이 그대로). 559 × 793 = 책자 앞표지 148 × 210mm 비율
 function coverSvg(vol) {
-  const id = "cvsky" + (++coverSeq);
-  // 2.7.2: 오른쪽→왼쪽 화면에서도 표지 글자 자리는 그대로(direction=ltr) · 아랍어 화면이면 아랍어 제목
+  const ink = VOL_INK[vol] || VOL_INK["1"], pap = VOL_PAPER[vol] || VOL_PAPER["1"];
+  // 오른쪽→왼쪽 화면에서도 표지 글자 자리는 그대로(direction=ltr) · 아랍어 화면이면 아랍어 제목
   const arT = isAr() && rtlNow();
-  const t1 = arT ? "آيات للحفظ" : "말씀암송", t2 = arT ? "والإعلان" : "선포구절", badge = arT ? "الجزء " + AD(vol) : `제${esc(vol)}권`;
-  const fam = arT ? "'Amiri', serif" : "'AmsongCover', 'MaruBuri', sans-serif";
+  const col = (t, x) => [...t].map((ch, i) => `<text x="${x}" y="${(90.4 + i * 61.5).toFixed(1)}">${ch}</text>`).join("");
+  const title = arT
+    ? `<g font-family="'Amiri', serif" font-weight="700" font-size="56" fill="${ink}" text-anchor="end"><text x="513" y="104">آيات للحفظ</text><text x="513" y="172">والإعلان</text></g>`
+    : `<g font-family="'AmsongCoverMj', 'MaruBuri', serif" font-weight="800" font-size="58" fill="${ink}" text-anchor="middle">${col("말씀암송", 480.5)}${col("선포구절", 415.5)}</g>`;
+  const foot = arT
+    ? `<text x="40" y="773" font-family="'Amiri', serif" font-weight="700" font-size="17" fill="${ink}">الجزء ${AD(vol)}</text>`
+    : `<text x="40" y="772" font-size="14" fill="${ink}"><tspan font-weight="700">제${esc(vol)}권</tspan><tspan opacity=".75"> · ${VOL_STG[vol] || ""}</tspan></text>`;
   return `<svg class="cvsvg" viewBox="0 0 559 793" preserveAspectRatio="xMidYMid slice" aria-hidden="true" direction="ltr" data-noi18n>
-    <rect width="559" height="793" fill="#E9EFEA"/>
-    <image href="img/cover${esc(vol)}.jpg" x="0" y="0" width="559" height="793" preserveAspectRatio="xMidYMax slice"/>
-    <image href="icons/crest.png" x="42" y="42" width="49" height="50"/>
-    <g font-family="${fam}" font-weight="700" fill="#1E3932" text-anchor="end">
-      <text x="517" y="185" font-size="${arT ? 52 : 48}" letter-spacing="${arT ? 0 : -1.4}">${t1}</text>
-      <text x="517" y="${arT ? 245 : 238}" font-size="${arT ? 52 : 48}" letter-spacing="${arT ? 0 : -1.4}">${t2}</text>
-    </g>
-    <rect x="${arT ? 437 : 447}" y="259" width="${arT ? 80 : 70}" height="25" rx="2" fill="#00704A"/>
-    <text x="${arT ? 477 : 482}" y="277" font-family="${fam}" font-weight="700" font-size="15" fill="#FFFFFF" text-anchor="middle">${badge}</text>
+    <rect width="559" height="793" fill="${pap}"/>
+    <image href="icons/crest.png" x="40" y="40" width="40" height="41"/>
+    <g font-size="11" font-weight="500" letter-spacing="3.5" fill="${ink}"><text x="96" y="56">SCRIPTURE</text><text x="96" y="73">MEMORY &amp; DECLARATION</text></g>
+    ${title}
+    <text x="28" y="719.5" font-family="'AmsongNum', 'MaruBuri', sans-serif" font-weight="300" font-size="450" letter-spacing="-18" fill="${ink}">${esc(vol)}</text>
+    <rect x="40" y="745.5" width="300" height="1.5" fill="${ink}"/>
+    ${foot}
+    <circle cx="506" cy="758" r="7" fill="#C9A24A"/>
   </svg>`;
 }
 // 진도 동그라미
@@ -77,6 +59,8 @@ const MODES = [
 ];
 const modesNow = () => isAr() ? MODES.filter((m) => m.id !== "rec") : MODES;   // 아랍어 화면에서는 녹음 채점 숨김(나중에)
 const MODE_TAB = { read: "#2F5D4E", hide: "#28554A", say: "#1F4A44", rec: "#16302A" };
+const MODE_TAB_V = { "2": { read: "#3A5A8A", hide: "#314F7C", say: "#28436C", rec: "#1F3557" }, "3": { read: "#7E3A35", hide: "#70302C", say: "#632925", rec: "#5A2320" } };
+const modeTab = (vol, id) => (MODE_TAB_V[vol] || MODE_TAB)[id];
 const MARKS = ["miss", "skip", "hes"];
 // 가리는 방법 (고른 방법은 기기에 기억)
 const HIDES = [["first", "낱말 첫 글자"], ["verse", "절 첫 글자"], ["all", "모두 가리기"], ["weak", "자주 틀린 곳만"]];
@@ -433,8 +417,8 @@ const openBook = (top, left, right, tabs = "", folioL = "", folioR = "", cls = "
 
 // ───────── 화면: 로그인 · 대기
 function viewLogin() {
-  $app.innerHTML = `<main class="gate cover-gate photo-gate">
-    <picture class="pg-bg" aria-hidden="true"><source srcset="img/start.webp" type="image/webp"><img src="img/start.jpg" alt="" decoding="async"></picture>
+  $app.innerHTML = `<main class="gate cover-gate">
+    <div class="fan" aria-hidden="true">${["1", "3", "2"].map((v) => `<span class="fan-b fan-${v}">${coverSvg(v)}</span>`).join("")}</div>
     <div class="gate-t">
       <small>DANIEL AMATZ</small>
       <h1>말씀암송<br>선포구절</h1>
@@ -860,7 +844,7 @@ async function viewLibrary() {
   const books = vols.map((v) => {
     const b = S.books[v], n = memCount(v), pct = b && b.total ? Math.round((n / b.total) * 100) : 0;
     return `<a class="shelf-b" href="#/b/${v}" aria-label="${esc(VOL_NAME[v])} 펼치기 · 외운 본문 ${n} / ${b ? b.total : 0}">
-      <span class="bk3"><span class="bk3-in">
+      <span class="bk3" style="--bkpaper:${VOL_PAPER[v]};--bkink:${VOL_INK[v]};--bkspine:${VOL_SPINE[v]}"><span class="bk3-in">
         <span class="bk3-face">${coverSvg(v)}</span>
         <span class="bk3-spine"><span>말씀암송 선포구절 · 제${v}권</span></span>
         <span class="bk3-pages"></span>
@@ -999,7 +983,7 @@ function tabBookTabs(cur) {
     return `<button class="btab" type="button" role="tab" data-libvol="${v}" aria-selected="${v === "3"}" aria-label="${esc(VOL_NAME[v])} · 외움 ${pct}%" style="--tabc:${VOL_TAB[v]}"><b>${VOL_SHORT[v]}</b><span>${pct}%</span></button>`;
   }).join("");
   const pic = [[1, "1 · 기구 그림"], [2, "2 · 성막 전경"], [0, "단계 · 진도"]].map(([k, l]) =>
-    `<button class="btab" type="button" role="tab" data-act="tabpic" data-v="${k}" aria-selected="${cur === k}" style="--tabc:${k === 0 ? "#16302A" : k === 1 ? "#2F5D4E" : "#1F4A44"}"><b>${l}</b></button>`).join("");
+    `<button class="btab" type="button" role="tab" data-act="tabpic" data-v="${k}" aria-selected="${cur === k}" style="--tabc:${k === 0 ? "#5A2320" : k === 1 ? "#7E3A35" : "#6E2E2A"}"><b>${l}</b></button>`).join("");
   return `<div class="tab-tabs"><nav class="tabs-top mode-tabs book-tabs" role="tablist" aria-label="책 고르기">${vols}</nav><nav class="tabs-top mode-tabs pic-tabs" role="tablist" aria-label="3권 성막 그림">${pic}</nav></div>`;
 }
 const tabHead = (k, title, sub) => `<div class="tw-head"><span class="tw-kick">성막 · 예수 그리스도</span><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>`;
@@ -1557,7 +1541,7 @@ async function viewPassage(vol, num, no, q) {
   const sheet = `<article class="sheet">${headHtml(st, p)}${body}${side}${statLine}</article>`;
   // 보기 방식: 종이 위에 꽂힌 책갈피 색인
   const modes = `<nav class="tabs-top mode-tabs" aria-label="보기 방식">${modesNow().map((x) =>
-    `<a class="btab" data-nav="replace" href="#/p/${vol}/${num}/${p.no}?m=${x.id}" style="--tabc:${MODE_TAB[x.id]}" ${x.id === mode ? 'aria-current="page"' : ""}>${x.id === "rec" ? '<span class="dot"></span>' : ""}<b>${x.label}</b></a>`).join("")}</nav>`;
+    `<a class="btab" data-nav="replace" href="#/p/${vol}/${num}/${p.no}?m=${x.id}" style="--tabc:${modeTab(vol, x.id)}" ${x.id === mode ? 'aria-current="page"' : ""}>${x.id === "rec" ? '<span class="dot"></span>' : ""}<b>${x.label}</b></a>`).join("")}</nav>`;
   // 넓은 화면 · 읽기와 가리기: 책처럼 두 쪽에 나눠 넘겨 보기
   if (isWide && (mode === "read" || mode === "hide")) { viewBookSpread({ vol, num, b, st, p, mode, v, nb, modes }); return; }
   const on = memorized(p.id);
@@ -3383,6 +3367,9 @@ async function render() {
   S._route = route;
   try {
     const [r, a, b2, c] = parts;
+    // 2.9.0: 책 안에서는 그 권의 색으로 (1권 녹색 · 2권 남색 · 3권 와인색)
+    const dv = ["b", "s", "p", "x", "l"].includes(r) && VOL_INK[a] ? a : r === "t" ? "3" : "";
+    if (dv) document.documentElement.setAttribute("data-vol", dv); else document.documentElement.removeAttribute("data-vol");
     if (r !== "p" && S.cleanup) { S.cleanup(); S.cleanup = null; S.view = {}; }
     if (!r) await viewLibrary();
     else if (r === "b") await viewBook(a, !sameRoute);

@@ -1,6 +1,6 @@
 // 앱 화면 파일만 기기에 보관 (본문은 로그인 후 Firestore에서 받아 기기에 보관)
 // 앱 파일을 고쳐 올릴 때마다 아래 이름의 숫자를 하나 올려 주세요.
-const CACHE = "amsong-shell-v38"; // v2.9.0 표지 13안 · 권별 색
+const CACHE = "amsong-shell-v39"; // v2.9.1 띄어쓰기
 const SHELL = ["./", "index.html", "app.css", "app.js", "i18n.js", "backend.js", "firebase-config.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png",
   "icons/icon-maskable-192.png", "icons/icon-maskable-512.png", "icons/favicon-32.png", "icons/crest.png",
@@ -45,7 +45,7 @@ self.addEventListener("push", (e) => {
   }
   const title = d.title || "말씀선포";
   e.waitUntil(self.registration.showNotification(title, {
-    body: d.body || "오늘 말씀 선포 하셨나요?",
+    body: d.body || "오늘 말씀 선포하셨나요?",
     icon: "icons/icon-192.png",
     tag: d.tag || "amsong",
     renotify: true,

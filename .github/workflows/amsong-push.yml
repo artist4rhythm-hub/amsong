@@ -101,7 +101,7 @@ jobs:
           const runs = [];
           for (const a of due) runs.push(await send(`${a.time} ${a.title || "말씀선포"}`, a.id, a.title, a.body, subs));
           if (test) {
-            const a = (cfg.alarms || [])[0] || { title: "말씀선포", body: "{이름}님, 오늘 말씀 선포 하셨나요?" };
+            const a = (cfg.alarms || [])[0] || { title: "말씀선포", body: "{이름}님, 오늘 말씀 선포하셨나요?" };
             runs.push(await send("시험 알림", "test", "[시험] " + (a.title || "말씀선포"), a.body, subs.filter((s) => s.uid === test.uid)));
           }
           await logRef.set({ runs: [...(log.runs || []), ...runs].slice(-20) }, { merge: true });

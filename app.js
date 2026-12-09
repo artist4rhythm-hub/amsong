@@ -1,11 +1,12 @@
+/* v2.9.1 (2026-12-09): 표준 맞춤법 띄어쓰기 — 화면 글(앞쪽 · 바탕 화면 · 문제없어요 · 말씀 암송은 · 앉아 계신 · 알림 문구), 본문은 파이어베이스에서 함께 고침 */
 /* v2.9.0 (2026-12-06): 표지 13안 «글자만» — 권마다 종이색 · 잉크색, 책 안은 그 권의 색(1권 녹색 · 2권 남색 · 3권 와인색), 첫 화면은 책 세 권(그림 없음), 점검 고침 */
 // 말씀암송 선포구절 — 화면과 동작
 import * as B from "./backend.js";
 import { applyLang, isAr, langMode, LANGS, AD, LAYOUTS, layoutMode, isBi, rtlNow } from "./i18n.js";
 
 const $app = document.getElementById("app");
-const VERSION = "2.9.0";
-const VERSION_DATE = "2026.12.06";
+const VERSION = "2.9.1";
+const VERSION_DATE = "2026.12.09";
 const VOLS = ["1", "2", "3"];
 const VOL_NAME = { "1": "제1권", "2": "제2권", "3": "제3권 · 성벽기도" };
 const VOL_SHORT = { "1": "1권", "2": "2권", "3": "3권" };
@@ -473,7 +474,7 @@ function viewInstall() {
       ${step(4, "<b>'설치'</b>를 누르면 끝", "홈 화면(앱 목록)에 <b>말씀선포</b>가 생겨요")}</ol>`,
     pc: `<ol class="steps">${step(1, "<b>크롬</b>이나 <b>엣지</b>로 앱 주소를 엽니다")}
       ${step(2, "아래 <b>[앱 설치]</b> 단추를 누르거나, 주소창 오른쪽 끝의 <b>설치 아이콘</b>(화면에 화살표)을 누릅니다", "맥 사파리는 메뉴 '파일 → Dock에 추가'")}
-      ${step(3, "<b>'설치'</b>를 누르면 끝", "바탕화면 · Dock · 시작 메뉴에서 앱처럼 열려요")}</ol>`
+      ${step(3, "<b>'설치'</b>를 누르면 끝", "바탕 화면 · Dock · 시작 메뉴에서 앱처럼 열려요")}</ol>`
   };
   const body = `<div class="page-h"><span class="kicker">설치 안내</span><h1>홈 화면에 앱으로 담기</h1>
       <div class="meta">앱스토어 없이 1분이면 끝 · 용량 부담 없이 늘 새 버전으로 열려요</div></div>
@@ -934,7 +935,7 @@ const TAB_ITEMS = [
   { n: 5, key: "lamp", name: "금촛대", place: "성소", line: "예수님은 세상의 빛이십니다", ref: "요 8:12", group: "금촛대", sx: 40.39, sy: 48.04, lx: 22, ly: 176, r: [102.88, 118.5, 26.24, 25], b: [42.65, 114, 20] },
   { n: 6, key: "incense", name: "금향단", place: "성소", line: "예수님은 우리를 위해 간구하시는 대제사장이십니다", ref: "히 7:24-26", group: "금향단", sx: 32.88, sy: 39.55, lx: 22, ly: 132, r: [77.5, 97.89, 21, 24.22], b: [42.65, 98, 20] },
   { n: 7, key: "veil", name: "휘장", place: "성소와 지성소 사이", line: "예수님의 몸은 휘장입니다", ref: "히 10:19-22", group: "", sx: 28.12, sy: 29.30, lx: 122, ly: 16, r: [52, 97.51, 20, 20.99], b: [105.55, 42, 16] },
-  { n: 8, key: "ark", name: "언약궤 · 속죄소", place: "지성소", line: "속죄소에 뿌려진 예수님의 보혈, 하나님 아버지의 우편에 앉아계신 예수님", ref: "히 9:11-12 · 엡 1:19-21 · 골 3:1-3", group: "", sx: 19.53, sy: 32.71, lx: 22, ly: 88, r: [15, 95.54, 38, 24.92], b: [33.3, 82, 30] }
+  { n: 8, key: "ark", name: "언약궤 · 속죄소", place: "지성소", line: "속죄소에 뿌려진 예수님의 보혈, 하나님 아버지의 우편에 앉아 계신 예수님", ref: "히 9:11-12 · 엡 1:19-21 · 골 3:1-3", group: "", sx: 19.53, sy: 32.71, lx: 22, ly: 88, r: [15, 95.54, 38, 24.92], b: [33.3, 82, 30] }
 ];
 const TAB_PIC = {
   1: { name: "기구 그림", sub: "여덟 기구가 말하는 예수님", s: "tab/set1_s.jpg", m: "tab/set1_m.jpg", hr: "tab/set1.jpg", ar: 308 / 216 },
@@ -1753,7 +1754,7 @@ function viewBookSpread(c) {
   const si = b.stages.findIndex((x) => x.num === num);
   const hasPrev = sp > 0 || si > 0, hasNext = sp < BK.nSpreads - 1 || !!nb.next;
   const [fl, fr] = $app.querySelectorAll(".folio");
-  fl.innerHTML = `<button class="flip" type="button" data-act="bkprev" aria-label="앞 쪽으로" ${hasPrev ? "" : "disabled"}>${icon("back")}<span>${sp > 0 ? "앞 쪽" : hasPrev ? "앞 단계" : ""}</span></button><span class="pno">${sp * 2 + 1}</span>`;
+  fl.innerHTML = `<button class="flip" type="button" data-act="bkprev" aria-label="앞쪽으로" ${hasPrev ? "" : "disabled"}>${icon("back")}<span>${sp > 0 ? "앞쪽" : hasPrev ? "앞 단계" : ""}</span></button><span class="pno">${sp * 2 + 1}</span>`;
   fr.innerHTML = `<span class="pno">${sp * 2 + 2} / ${BK.nSpreads * 2}</span><button class="flip" type="button" data-act="bknext" aria-label="다음 쪽으로" ${hasNext ? "" : "disabled"}><span>${sp < BK.nSpreads - 1 ? "다음 쪽" : hasNext ? "다음 단계" : ""}</span>${icon("next")}</button>`;
   S.ctx = { vol, num, p, st, mode, nb, b, weak: weakSet(S.marks[p.id]), book: true, visible, spread: sp, BK };
   logViewOnce(p);
@@ -2209,7 +2210,7 @@ async function viewExtra(vol, kind) {
   } else if (kind === "slogans") {
     title = "암송 선포 개념 구호";
     inner = `<div class="plain-lines">${b.slogans.map((s, i) => `<div class="slogan"><span class="n">${i + 1}</span>
-      <div><b>말씀암송은</b><br>${esc(s.text).replace(/\n/g, "<br>")} <small>(${esc(s.ref)})</small></div></div>`).join("")}</div>`;
+      <div><b>말씀 암송은</b><br>${esc(s.text).replace(/\n/g, "<br>")} <small>(${esc(s.ref)})</small></div></div>`).join("")}</div>`;
   } else if (kind === "testimony" && b.testimony) {
     title = b.testimony.title;
     const inl = (t) => esc(t).replace(/_([^_]+)_/g, "<u>$1</u>").replace(/\{v:(\d+)\}/g, '<sup class="qv">$1</sup>');
@@ -2297,7 +2298,7 @@ async function viewSettings() {
 // ───────── 관리자 (사람 관리 · 열람 요청 · 사용 현황 · 아침 알림 · 본문 올리기)
 const GROUPS0 = ["교사", "학부모", "학생", "성도", "기타"];
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-const ALARM0 = () => ({ id: "a" + Date.now().toString(36), on: true, time: "07:00", days: [0, 1, 2, 3, 4, 5, 6], title: "말씀선포", body: "{이름}님, 오늘 말씀 선포 하셨나요?" });
+const ALARM0 = () => ({ id: "a" + Date.now().toString(36), on: true, time: "07:00", days: [0, 1, 2, 3, 4, 5, 6], title: "말씀선포", body: "{이름}님, 오늘 말씀 선포하셨나요?" });
 const ADM = { lg: { tab: "sess", days: 7, who: "", q: "" }, fdrawer: pref("admDrawer", "") === "1", tab: "people", q: "", grp: "*", sort: "name", sel: new Set(), open: null, panel: null, data: null, loadedAt: 0, alarms: null,
   us: { days: 30, grp: "*", metric: "users", sort: "quiet", cache: {}, dcache: {}, err: false } };
 const tsMs = (t) => !t ? 0 : typeof t === "number" ? t : t.toMillis ? t.toMillis() : t.seconds ? t.seconds * 1000 : t instanceof Date ? t.getTime() : 0;
@@ -2552,7 +2553,7 @@ function appHealth(D) {
       ${T("홈 화면 앱", `${pct(pwaN, withVer.length)}%`, `${pwaN}/${withVer.length}명이 앱으로`, withVer.length && pct(pwaN, withVer.length) < 50 ? "warn" : "")}
       ${T("최신 버전", `${pct(verN, withVer.length)}%`, `${curVer} 쓰는 사람 ${verN}/${withVer.length}`, verN < withVer.length ? "warn" : "")}
       ${T("여는 속도", loadN ? `${(loadSum / loadN / 1000).toFixed(1)}초` : "—", loadN ? `평균 · ${nf(loadN)}번 잼` : "2.4부터 잼")}
-      ${T("오류", nf(errN), errN ? `${Object.keys(errs).length}가지 · 아래 목록` : "문제 없어요", errN ? "bad" : "")}
+      ${T("오류", nf(errN), errN ? `${Object.keys(errs).length}가지 · 아래 목록` : "문제없어요", errN ? "bad" : "")}
     </div>
     ${old ? `<p class="us-note">예전 버전을 쓰는 사람이 ${old}명 있어요 — 앱을 완전히 닫았다 다시 열면 새 버전이 들어와요.</p>` : ""}
     <div class="us-grid">
@@ -2665,7 +2666,7 @@ function admStats(D) {
       <button class="btn ghost small" type="button" data-adm="usreload">${icon("refresh")}새로 읽기</button>
       <button class="btn ghost small" type="button" data-adm="uscsv">CSV 내려받기</button>
     </div>
-    ${U.err ? `<div class="ok-box warn"><b>사용 현황을 읽지 못했어요</b>보안 규칙에 2.4의 'amsong_usage' 칸이 들어갔는지 확인해 주세요. (그 전 접속 기록만 보여요)</div>` : ""}
+    ${U.err ? `<div class="ok-box warn"><b>사용 현황을 읽지 못했어요</b>보안 규칙에 2.4의 'amsong_usage' 칸이 들어갔는지 확인해 주세요. (그전 접속 기록만 보여요)</div>` : ""}
     ${!firstUse || firstUse > X.from ? `<p class="us-note">사용 시간 · 시간대 · 화면 · 한 일 · 기기 · 버전 · 오류는 <b>2.4 버전부터</b> 쌓여요${firstUse ? ` (${fmtDay(firstUse)}부터 있음)` : ""}. 사람 수 · 연 횟수는 그 전 접속 기록도 함께 셉니다.</p>` : ""}
     <div class="tiles us-tiles">
       ${T("쓰는 사람", `${Pl.length}<small>/${reg.length}</small>`, `${days}일 동안 한 번이라도 · ${pct(Pl.length, reg.length)}%`)}
@@ -3284,7 +3285,7 @@ function swTarget(dir) {
   if (/^t\//.test(h)) return null;
   if (!S.ctx || !location.hash.startsWith("#/p/") || S.ctx.mode === "rec") return null;
   if (PEN.on && S.ctx.mode === "read") return null;
-  if (S.ctx.book) return dir > 0 ? "다음 쪽" : "앞 쪽";
+  if (S.ctx.book) return dir > 0 ? "다음 쪽" : "앞쪽";
   const n = dir > 0 ? S.ctx.nb.next : S.ctx.nb.prev;
   return n ? (dir > 0 ? "다음 본문" : "이전 본문") + " · " + n.ref.replace(/Ⓐ/g, "") : null;
 }
